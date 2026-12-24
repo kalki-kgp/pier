@@ -295,8 +295,10 @@ def make_handler(node: Node):
         # ---- proxy to the rank-0 shard (mlx-lm's server)
         def _proxy(self, path, body):
             cluster = node.cluster
-            if cluster.shard is None or cluster.shard.state != "ready":
-                return self._error(503, "The split model is still loading", "server_error")
+            shard = cluster.shard
+            if shard is None or shard.state != "ready":
+                return self._error(503, f"The split stopped: {shard.error}" if shard and shard.state == "error"
+                                   else "The split model is still loading", "server_error")
             # A request must not be able to change what the Macs have loaded.
             body = {k: v for k, v in body.items() if k not in ("adapters", "draft_model")}
             body["model"] = cluster.shard.repo
