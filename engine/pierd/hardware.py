@@ -113,10 +113,19 @@ def gpu_budget_bytes() -> int:
         return int(static_info()["memory_bytes"] * 0.66)
 
 
+RESERVE = int(2.5 * 1024**3)
+
+
 def free_budget_bytes() -> int:
-    """What a model can take right now without pushing the person's other apps into swap."""
-    free = static_info()["memory_bytes"] - memory_used_bytes() - 2 * 1024**3
-    return max(0, min(gpu_budget_bytes(), free))
+    """What a model can take right now at full speed. macOS's own figure counts memory that idle
+    apps hold but it can compress or swap out, which memory_used_bytes() doesn't. Measured on a
+    16 GB M1 showing 80%: 11 GB ran at full speed and the 12th GB dropped to a tenth of it."""
+    total = static_info()["memory_bytes"]
+    try:
+        free = total * int(_sysctl("kern.memorystatus_level")) // 100
+    except ValueError:
+        free = total - memory_used_bytes()
+    return max(0, min(gpu_budget_bytes(), free - RESERVE))
 
 
 # Memory bandwidth in GB/s, which is what limits token generation.
