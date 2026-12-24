@@ -51,8 +51,12 @@ def _kind(model_id: str) -> str:
                          ("iMac", "imac"), ("MacPro", "pro")):
         if model_id.startswith(prefix):
             return kind
-    # Apple silicon desktops report "MacNN,N"; Studio and the newer minis share it.
-    return "studio" if model_id.startswith("Mac") else "laptop"
+    # Newer Macs all report "MacNN,N", so ask for the marketing name.
+    out = _run("system_profiler", "SPHardwareDataType")
+    m = re.search(r"Model Name: (.+)", out)
+    name = m.group(1) if m else ""
+    return next((k for n, k in (("Book", "laptop"), ("mini", "mini"), ("iMac", "imac"), ("Pro", "pro"),
+                                ("Studio", "studio")) if n in name), "laptop")
 
 
 def thunderbolt_ports() -> list[dict]:
@@ -107,6 +111,24 @@ def gpu_budget_bytes() -> int:
         return int(mx.device_info()["max_recommended_working_set_size"])
     except Exception:
         return int(static_info()["memory_bytes"] * 0.66)
+
+
+def free_budget_bytes() -> int:
+    """What a model can take right now without pushing the person's other apps into swap."""
+    free = static_info()["memory_bytes"] - memory_used_bytes() - 2 * 1024**3
+    return max(0, min(gpu_budget_bytes(), free))
+
+
+# Memory bandwidth in GB/s, which is what limits token generation.
+_BANDWIDTH = {"M1": 68, "M1 Pro": 200, "M1 Max": 400, "M1 Ultra": 800,
+              "M2": 100, "M2 Pro": 200, "M2 Max": 400, "M2 Ultra": 800,
+              "M3": 100, "M3 Pro": 150, "M3 Max": 400, "M3 Ultra": 800,
+              "M4": 120, "M4 Pro": 273, "M4 Max": 546,
+              "M5": 153, "M5 Pro": 307, "M5 Max": 614}
+
+
+def bandwidth(chip: str) -> int:
+    return _BANDWIDTH.get(chip.removeprefix("Apple ").strip(), 120)
 
 
 def disk_free_bytes() -> int:

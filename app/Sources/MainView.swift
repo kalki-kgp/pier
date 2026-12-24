@@ -18,6 +18,11 @@ struct MainView: View {
                         TopologyCanvas(engine: engine)
                             .transition(.opacity)
                     }
+                    if let pairing = engine.status?.pairing {
+                        PairingCard(pairing: pairing, confirm: engine.confirmPairing, cancel: engine.cancelPairing)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(.softAppear)
+                    }
                     if let problem = engine.problem {
                         ProblemToast(text: problem) { engine.problem = nil }
                             .padding(.bottom, 18)
@@ -26,6 +31,7 @@ struct MainView: View {
                 }
                 .animation(Chrome.panelSlide, value: showBrowser)
                 .animation(Chrome.panelSlide, value: engine.problem)
+                .animation(Chrome.panelSlide, value: engine.status?.pairing)
             }
             if showInspector {
                 Inspector(engine: engine)
@@ -206,6 +212,32 @@ struct PlayButton: View {
     }
 }
 
+struct PairingCard: View {
+    let pairing: PairingInfo
+    let confirm: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(verbatim: "Pair with \(pairing.peerName)?").font(.system(size: 14, weight: .semibold))
+            Text(verbatim: "\(pairing.code.prefix(3)) \(pairing.code.suffix(3))")
+                .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
+                .textSelection(.enabled)
+            Text("Click Pair on both Macs if they show the same code.")
+                .font(.system(size: 12)).foregroundStyle(Chrome.secondaryText)
+            HStack(spacing: 10) {
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button("Pair", action: confirm).keyboardShortcut(.defaultAction).buttonStyle(.glassProminent)
+            }
+            .controlSize(.large)
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .frame(width: 320)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
 struct ProblemToast: View {
     let text: String
     let dismiss: () -> Void
@@ -276,7 +308,7 @@ struct Inspector: View {
                 }
                 ChromeRowDivider()
                 InfoRow("Endpoint", s.server.endpoint.replacingOccurrences(of: "http://", with: ""), mono: true)
-                if rt.state == "ready" && s.split == nil {
+                if rt.state == "ready" {
                     ChromeRowDivider()
                     InfoRow("Requests", rt.active + rt.queued > 0 ? "\(rt.active) running · \(rt.queued) waiting" : "\(rt.served) served")
                 }
@@ -298,12 +330,15 @@ struct Inspector: View {
             switch split.state {
             case "ready": return "Running part of a split model"
             case "error": return split.error ?? "Failed"
-            default: return "Loading its share…"
+            default: return split.progress.map { "Downloading \($0.text)" } ?? "Loading its share…"
             }
         }
         switch rt.state {
         case "ready": return "Running"
-        case "loading": return "Loading…"
+        case "loading":
+            if let p = engine.status?.split?.progress { return "Downloading \(p.text)" }
+            if let p = engine.status?.partners.compactMap(\.info.progress).first { return "Other Mac downloading \(p.text)" }
+            return "Loading…"
         case "error": return rt.error ?? "Failed"
         default: return "Stopped"
         }
@@ -330,6 +365,12 @@ struct Inspector: View {
                 if let split = s.split, let layers = split.layers {
                     ChromeRowDivider()
                     InfoRow("This Mac runs", "Layers \(layers[0])–\(layers[1]) of \(split.split.reduce(0, +))")
+                    if split.role == "coordinator" {
+                        ChromeRowDivider()
+                        InfoRow("Generation", rt.lastTps.map { String(format: "%.1f tok/s", $0) } ?? "—")
+                        ChromeRowDivider()
+                        InfoRow("Tokens out", Fmt.count(rt.tokensOut))
+                    }
                 } else {
                     ChromeRowDivider()
                     InfoRow("Weights", rt.weightsBytes > 0 ? Fmt.size(rt.weightsBytes) : "—")
@@ -395,7 +436,7 @@ struct Inspector: View {
             ChromeTextButton(symbol: "stop.fill", title: "Stop split", help: "Stop serving across Macs") { engine.stop() }
         } else if s.split == nil, s.hasPeers, let selected {
             if selected.splittable {
-                ChromeTextButton(symbol: "square.split.2x1", title: "Split across \(1 + s.peers.filter { $0.reachable != false }.count) Macs",
+                ChromeTextButton(symbol: "square.split.2x1", title: "Split across \(1 + s.partners.count) Macs",
                                  help: "Run \(Fmt.modelName(selected.repo)) with its layers spread over every Mac") {
                     engine.startSplit()
                 }

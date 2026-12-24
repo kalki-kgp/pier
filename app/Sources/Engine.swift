@@ -24,7 +24,20 @@ struct NodeInfo: Codable, Equatable {
     let modelState: String
     let role: String?
     let layers: [Int]?
+    let progress: Progress?
 }
+
+/// Bytes of its share of a split model a Mac has downloaded so far.
+struct Progress: Codable, Equatable {
+    let done: Int64
+    let total: Int64
+    var text: String { "\(Fmt.size(done)) of \(Fmt.size(total))" }
+}
+
+/// Both Macs show the same code; the person compares them and confirms on each.
+struct PairingInfo: Codable, Equatable { let peerId: String; let peerName: String; let code: String; let expires: Double }
+
+struct Unreachable: Codable, Equatable, Identifiable { let id: String; let name: String; let error: String }
 
 struct SplitInfo: Codable, Equatable {
     let role: String
@@ -34,6 +47,7 @@ struct SplitInfo: Codable, Equatable {
     let layers: [Int]?
     let repo: String
     let split: [Int]
+    let progress: Progress?
 }
 
 struct ServerInfo: Codable, Equatable { let port: Int; let endpoint: String; let startedAt: Double; let mode: String }
@@ -68,6 +82,7 @@ struct Peer: Codable, Equatable, Identifiable {
     let link: String
     let info: NodeInfo
     let reachable: Bool?
+    let paired: Bool
     let latencyMs: Double?
 }
 
@@ -92,13 +107,15 @@ struct Status: Codable, Equatable {
     let cluster: ClusterInfo
     let downloads: [Download]
     let split: SplitInfo?
+    let pairing: PairingInfo?
+    let unreachable: [Unreachable]
 
-    /// Model memory across this Mac and every peer that answers (a peer on this same Mac too,
-    /// since that's how a split is tested before a second Mac exists).
-    var clusterBudget: Int64 {
-        node.gpuBudgetBytes + peers.filter { $0.reachable != false }.reduce(0) { $0 + $1.info.gpuBudgetBytes }
-    }
-    var hasPeers: Bool { peers.contains { $0.reachable != false } }
+    /// The Macs a model can be split with.
+    var partners: [Peer] { peers.filter { $0.reachable != false && $0.paired } }
+
+    /// Model memory across this Mac and its paired Macs.
+    var clusterBudget: Int64 { node.gpuBudgetBytes + partners.reduce(0) { $0 + $1.info.gpuBudgetBytes } }
+    var hasPeers: Bool { !partners.isEmpty }
 }
 
 struct LocalModel: Codable, Equatable, Identifiable {
@@ -275,6 +292,7 @@ final class Engine: ObservableObject {
         req.httpMethod = "POST"
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 60  // starting a split asks the Hub and every Mac first
         do {
             let (data, response) = try await session.data(for: req)
             if let http = response as? HTTPURLResponse, http.statusCode >= 400,
@@ -298,6 +316,11 @@ final class Engine: ObservableObject {
         if status?.split?.role == "coordinator" { Task { await post("/pier/cluster/stop") } }
         else { Task { await post("/pier/unload") } }
     }
+
+    func pair(_ peer: Peer) { Task { await post("/pier/pair/start", ["peer": peer.id]) } }
+    func confirmPairing() { Task { await post("/pier/pair/confirm") } }
+    func cancelPairing() { Task { await post("/pier/pair/cancel") } }
+    func unpair(_ peer: Peer) { Task { await post("/pier/pair/forget", ["peer": peer.id]) } }
 
     func startSplit() {
         guard let repo = selectedRepo else { return }

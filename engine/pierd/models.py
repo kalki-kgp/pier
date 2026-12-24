@@ -5,7 +5,6 @@ size of the repo's blob directory against the total the Hub reports.
 """
 
 import json
-import os
 import shutil
 import subprocess
 import sys

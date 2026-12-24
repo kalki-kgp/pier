@@ -2,27 +2,56 @@
 (/pier/*) the app uses. Anything that changes state only answers to this Mac."""
 
 import http.client
+import ipaddress
 import json
 import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import hardware, models
+from . import hardware, models, net
 from .cluster import RANK0_HTTP_PORT, Cluster
+from .link import Link
+from .pairing import Pairing
 
 STARTED = time.time()
 
 
 class Node:
-    def __init__(self, node_id: str, name: str | None, port: int, runtime, discovery):
+    def __init__(self, node_id: str, name: str | None, port: int, runtime, discovery, pairs_path):
         self.id, self.port = node_id, port
         self.name_override = name
         self.runtime, self.discovery = runtime, discovery
-        self.cluster = Cluster()
+        self.pairing = Pairing(node_id, name or hardware.static_info()["name"], pairs_path)
+        self.cluster = Cluster(node_id)
+        self.link = Link(node_id, port, self._link_key, self._link_op)
+        self.cluster.link, self.cluster.peers = self.link, self.peers
+        self.cluster.pair_key = self.pairing.key
 
     def peers(self) -> list[dict]:
-        return self.discovery.snapshot() if self.discovery else []
+        found = self.discovery.snapshot() if self.discovery else []
+        return [{**p, "paired": p["id"] in self.pairing.keys} for p in found]
+
+    # ---- the encrypted link: who may connect, and what they may ask for
+    def _link_key(self, identity: str) -> bytes | None:
+        kind, _, rest = identity.partition(":")
+        return self.pairing.key(rest) if kind == "pair" else self.cluster.session_key(identity)
+
+    def _link_op(self, op: str, identity: str, msg: dict) -> dict | None:
+        kind, _, who = identity.partition(":")
+        if op == "ring" and kind == "session":
+            return self.cluster.ring_port(identity, msg)
+        if kind != "pair":
+            raise RuntimeError("Not allowed")
+        if op == "join":
+            self.runtime.unload()
+            self.cluster.join(who, msg)
+        elif op == "leave":
+            if self.cluster.coordinator == who:
+                self.cluster.stop(notify=False)
+        elif op != "ping":
+            raise RuntimeError(f"Unknown request {op}")
+        return None
 
     def info(self) -> dict:
         hw = dict(hardware.static_info())
@@ -34,10 +63,12 @@ class Node:
             "id": self.id, "port": self.port, **hw,
             "memory_used_bytes": hardware.memory_used_bytes(),
             "gpu_budget_bytes": hardware.gpu_budget_bytes(),
+            "free_budget_bytes": hardware.free_budget_bytes(),
             "model": cl["repo"] if cl else rt.repo if rt.state == "ready" else None,
             "model_state": cl["state"] if cl else rt.state,
             "role": cl["role"] if cl else None,
             "layers": cl["layers"] if cl else None,
+            "progress": cl["progress"] if cl else None,
         }
 
     def status(self) -> dict:
@@ -47,8 +78,8 @@ class Node:
         if cl and cl["role"] == "coordinator":
             # The split model is what this Mac serves; show it as the runtime.
             rt = {**rt, "state": cl["state"], "error": cl["error"], "repo": cl["repo"],
-                  "loaded_at": cl["loaded_at"], "weights_bytes": 0, "last_tps": None,
-                  "last_prompt_tps": None, "tokens_out": 0}
+                  "loaded_at": cl["loaded_at"], "weights_bytes": 0, "last_prompt_tps": None,
+                  **self.cluster.stats}
         peers = self.peers()
         reachable = [p for p in peers if p.get("reachable")]
         # A node on this same Mac shares its RAM, so only other machines add to the pool.
@@ -73,10 +104,26 @@ class Node:
                 "disk_free_bytes": hardware.disk_free_bytes(),
             },
             "peers": peers,
+            "unreachable": self.discovery.unreachable() if self.discovery else [],
             "cluster": {"nodes": 1 + len(reachable), "machines": 1 + len(others), "memory_bytes": cluster_mem,
                         "memory_used_bytes": cluster_used},
             "downloads": models.downloads.snapshot(),
+            "pairing": self.pairing.snapshot(),
         }
+
+
+def _hostname(netloc: str) -> str:
+    host = netloc.rsplit("@", 1)[-1]
+    return host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0]
+
+
+def _is_local_name(host: str) -> bool:
+    if host == "localhost" or host.endswith((".local", ".localhost")) or (host and "." not in host and ":" not in host):
+        return True
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return False
 
 
 def make_handler(node: Node):
@@ -94,9 +141,34 @@ def make_handler(node: Node):
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._cors()
             self.end_headers()
             self.wfile.write(data)
+
+        def _cors(self):
+            if origin := self.headers.get("Origin"):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
+        def _web_blocked(self) -> bool:
+            """Browsers let any website send requests to this Mac. Pages served from this Mac or
+            the local network may use /v1; no page may use the control API. The Host check stops
+            a website whose name has been pointed at a local address."""
+            host = _hostname(self.headers.get("Host") or "")
+            origin = self.headers.get("Origin")
+            path = urlparse(self.path).path
+            if _is_local_name(host) and (origin is None or
+                                         (not path.startswith("/pier/") and _is_local_name(_hostname(urlparse(origin).netloc)))):
+                return False
+            data = json.dumps({"error": {"message": "Websites can't use Pier", "type": "forbidden"}}).encode()
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(data)
+            self.close_connection = True
+            return True
 
         def _error(self, code: int, message: str, kind: str = "invalid_request_error"):
             self._json(code, {"error": {"message": message, "type": kind}})
@@ -109,8 +181,10 @@ def make_handler(node: Node):
             return self.client_address[0] in ("127.0.0.1", "::1")
 
         def do_OPTIONS(self):
+            if self._web_blocked():
+                return
             self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._cors()
             self.send_header("Access-Control-Allow-Headers", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Content-Length", "0")
@@ -118,6 +192,8 @@ def make_handler(node: Node):
 
         # ---- routes
         def do_GET(self):
+            if self._web_blocked():
+                return
             url = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
@@ -129,18 +205,21 @@ def make_handler(node: Node):
                     return self._json(200, models.list_local())
                 if url.path == "/pier/models/search":
                     return self._json(200, models.search(q.get("q", ""), int(q.get("limit", 40))))
-                if url.path in ("/v1/models", "/models") and node.cluster.role == "coordinator":
-                    return self._proxy("GET", url.path, b"")
                 if url.path in ("/v1/models", "/models"):
-                    rt = node.runtime
-                    data = [{"id": rt.repo, "object": "model", "created": int(rt.loaded_at or 0),
-                             "owned_by": "pier"}] if rt.state == "ready" else []
+                    # Only what is being served. (mlx-lm's own list has every model on disk, and
+                    # asking for one of those would swap the split model out.)
+                    split = node.cluster.snapshot()
+                    rt = split if split and split["role"] == "coordinator" else node.runtime.snapshot()
+                    data = [{"id": rt["repo"], "object": "model", "created": int(rt["loaded_at"] or 0),
+                             "owned_by": "pier"}] if rt["state"] == "ready" else []
                     return self._json(200, {"object": "list", "data": data})
                 self._error(404, f"No route {url.path}")
             except Exception as e:
                 self._error(500, str(e), "server_error")
 
         def do_POST(self):
+            if self._web_blocked():
+                return
             path = urlparse(self.path).path
             try:
                 body = self._body()
@@ -149,26 +228,41 @@ def make_handler(node: Node):
             try:
                 if path in ("/v1/chat/completions", "/chat/completions", "/v1/completions"):
                     if node.cluster.role == "coordinator":
-                        return self._proxy("POST", path, json.dumps(body).encode())
+                        return self._proxy(path, body)
                     if node.cluster.role == "member":
                         return self._error(409, "This Mac is serving part of a split model; "
                                                 "send requests to the Mac that started it", "server_error")
                     return self._chat(body)
                 if not path.startswith("/pier/"):
                     return self._error(404, f"No route {path}")
-                if path in ("/pier/cluster/join", "/pier/cluster/leave"):
-                    return self._cluster_member(path, body)
+                if path == "/pier/pair/commit":  # these two come from the Mac that wants to pair
+                    return self._json(200, node.pairing.on_commit(body))
+                if path == "/pier/pair/reveal":
+                    return self._json(200, node.pairing.on_reveal(body))
                 if not self._local():
                     return self._error(403, "Control API only answers to this Mac")
                 repo = body.get("repo", "")
+                if path == "/pier/pair/start":
+                    peer = next((p for p in node.peers() if p["id"] == body.get("peer")), None)
+                    if not peer:
+                        return self._error(404, "That Mac isn't on the network")
+                    code = node.pairing.start(peer["id"], peer["info"]["name"],
+                                              lambda path, b: net.request(peer, "POST", path, b, timeout=10))
+                    return self._json(200, {"code": code})
+                if path in ("/pier/pair/confirm", "/pier/pair/cancel", "/pier/pair/forget"):
+                    if path.endswith("confirm"):
+                        node.pairing.confirm()
+                    elif path.endswith("cancel"):
+                        node.pairing.cancel()
+                    else:
+                        node.pairing.forget(body.get("peer", ""))
+                    return self._json(200, {"ok": True})
                 if path == "/pier/cluster/start":
-                    peers = [p for p in node.peers() if p.get("reachable")]
+                    peers = [p for p in node.peers() if p.get("reachable") and p["paired"]]
                     if body.get("peers"):
                         peers = [p for p in peers if p["id"] in body["peers"]]
-                    local = {m["repo"]: m for m in models.list_local()}
-                    weights = local.get(repo, {}).get("size_bytes") or models._size_cache.get(repo)
                     node.runtime.unload()
-                    node.cluster.start(repo, peers, weights)
+                    node.cluster.start(repo, peers)
                     return self._json(200, {"ok": True})
                 if path == "/pier/cluster/stop":
                     node.cluster.stop()
@@ -198,41 +292,51 @@ def make_handler(node: Node):
             except Exception as e:
                 self._error(500, str(e), "server_error")
 
-        # ---- cluster membership (from the coordinating Mac)
-        def _cluster_member(self, path, body):
-            ip = self.client_address[0]
-            known = {p["ip"] for p in node.peers()}
-            if not self._local() and ip not in known:
-                return self._error(403, "Only Macs running Pier on this network can do that")
-            if path.endswith("/join"):
-                node.runtime.unload()
-                node.cluster.join(int(body["rank"]), body["hosts"], body["split"], body["repo"], ip)
-            else:
-                node.cluster.stop(notify=False)
-            self._json(200, {"ok": True})
-
         # ---- proxy to the rank-0 shard (mlx-lm's server)
-        def _proxy(self, method, path, data):
-            if node.cluster.shard is None or node.cluster.shard.state != "ready":
+        def _proxy(self, path, body):
+            cluster = node.cluster
+            if cluster.shard is None or cluster.shard.state != "ready":
                 return self._error(503, "The split model is still loading", "server_error")
+            # A request must not be able to change what the Macs have loaded.
+            body = {k: v for k, v in body.items() if k not in ("adapters", "draft_model")}
+            body["model"] = cluster.shard.repo
             conn = http.client.HTTPConnection("127.0.0.1", RANK0_HTTP_PORT, timeout=600)
+            sent = False
+            stats = cluster.stats
+            stats["active"] += 1
             try:
-                conn.request(method, path, body=data or None, headers={"Content-Type": "application/json"})
+                conn.request("POST", path, body=json.dumps(body).encode(),
+                             headers={"Content-Type": "application/json"})
                 resp = conn.getresponse()
                 self.send_response(resp.status)
                 for k, v in resp.getheaders():
-                    if k.lower() not in ("transfer-encoding", "connection", "content-length", "server", "date"):
+                    if not k.lower().startswith("access-control-") and k.lower() not in (
+                            "transfer-encoding", "connection", "content-length", "server", "date"):
                         self.send_header(k, v)
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._cors()
                 self.send_header("Connection", "close")
                 self.end_headers()
-                self.close_connection = True
-                while chunk := resp.read1(65536):
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
+                self.close_connection = sent = True
+                tokens, first = 0, None
+                while line := resp.readline():
+                    self.wfile.write(line)
+                    if line.startswith(b"data: {") and b'"delta"' in line:
+                        self.wfile.flush()
+                        tokens += 1
+                        first = first or time.time()
+                if resp.status == 200:
+                    stats["served"] += 1
+                    stats["tokens_out"] += tokens
+                    if tokens > 8:
+                        stats["last_tps"] = (tokens - 1) / (time.time() - first)
             except (BrokenPipeError, ConnectionResetError):
                 pass
+            except (OSError, http.client.HTTPException):
+                if not sent:
+                    self._error(502, cluster.shard.error if cluster.shard and cluster.shard.error
+                                else "The split stopped while answering", "server_error")
             finally:
+                stats["active"] -= 1
                 conn.close()
 
         # ---- OpenAI chat completions
@@ -270,7 +374,7 @@ def make_handler(node: Node):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._cors()
             self.send_header("Connection", "close")
             self.end_headers()
             self.close_connection = True

@@ -28,7 +28,7 @@ struct TopologyCanvas: View {
                         .stroke(Chrome.accent.opacity(peer.reachable == false ? 0.25 : 0.7),
                                 style: StrokeStyle(lineWidth: 1.6, lineCap: .round,
                                                    dash: peer.reachable == false ? [4, 5] : []))
-                    LinkLabel(peer: peer)
+                    LinkLabel(peer: peer, pair: { engine.pair(peer) }, unpair: { engine.unpair(peer) })
                         .position(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
                 }
 
@@ -44,9 +44,12 @@ struct TopologyCanvas: View {
                             .transition(.softAppear)
                     }
                     if peers.isEmpty {
-                        Text("Other Macs running Pier on your network show up here.")
+                        Text(verbatim: engine.status?.unreachable.first.map { "\($0.name): \($0.error)" }
+                             ?? "Other Macs running Pier on your network show up here.")
                             .font(.system(size: 12))
                             .foregroundStyle(Chrome.secondaryText)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 420)
                             .position(x: size.width / 2, y: selfCenter.y + cardHeight / 2 + 34)
                     }
                 } else {
@@ -108,25 +111,37 @@ struct Link: Shape {
 
 struct LinkLabel: View {
     let peer: Peer
+    let pair: () -> Void
+    let unpair: () -> Void
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold))
             Text(verbatim: title).font(.system(size: 10.5, weight: .semibold))
             if let ms = peer.latencyMs, peer.link != "same" {
-                Text(verbatim: String(format: "%.0f ms", ms)).font(.system(size: 10).monospacedDigit())
+                Text(verbatim: String(format: ms < 10 ? "%.1f ms" : "%.0f ms", ms)).font(.system(size: 10).monospacedDigit())
                     .foregroundStyle(Chrome.secondaryText)
+            }
+            if !peer.paired {
+                Button("Pair", action: pair)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Chrome.accent)
+                    .disabled(peer.reachable == false)
+                    .help("Pair with \(peer.info.name) to split models with it")
             }
         }
         .foregroundStyle(Chrome.primaryText.opacity(0.85))
         .padding(.horizontal, 9)
         .frame(height: 22)
         .glassEffect(.regular, in: Capsule(style: .continuous))
+        .contextMenu { if peer.paired { Button("Unpair \(peer.info.name)", action: unpair) } }
     }
 
     private var title: String {
         switch peer.link {
-        case "thunderbolt": "TB"
+        case "thunderbolt": "Thunderbolt"
+        case "usb": "USB-C cable"
         case "wifi": "Wi-Fi"
         case "ethernet": "Ethernet"
         case "same": "Same Mac"
@@ -137,6 +152,7 @@ struct LinkLabel: View {
     private var symbol: String {
         switch peer.link {
         case "thunderbolt": "bolt.fill"
+        case "usb": "cable.connector"
         case "wifi": "wifi"
         case "same": "arrow.triangle.2.circlepath"
         default: "network"
@@ -167,7 +183,9 @@ struct NodeCard: View {
             spec("Memory", Fmt.memory(node.memoryBytes))
             spec("SSD", Fmt.disk(node.diskBytes))
             spec("Model", serving.map(Fmt.modelName) ?? "None")
-            if let layers = node.layers, layers.count == 2 {
+            if let progress = node.progress {
+                spec("Downloading", progress.text)
+            } else if let layers = node.layers, layers.count == 2 {
                 spec("Layers", "\(layers[0])–\(layers[1])")
             }
             MemoryBar(fraction: used, height: 4).padding(.top, 8)

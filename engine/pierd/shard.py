@@ -12,12 +12,49 @@ import json
 import os
 import re
 import sys
+import time
+from pathlib import Path
 
 import mlx.core as mx
+from huggingface_hub import try_to_load_from_cache
 from mlx_lm import server
 from mlx_lm.utils import _download, load_model, load_tokenizer
 
 META = ["*.json", "*.py", "tokenizer.model", "*.tiktoken", "tiktoken.model", "*.txt", "*.jsonl", "*.jinja"]
+
+
+def fetch(repo, rank, files):
+    """Download the weight files this rank needs (all when None), reporting progress for pierd."""
+    from huggingface_hub import HfApi, snapshot_download
+    from tqdm.auto import tqdm
+
+    if files and all((Path(try_to_load_from_cache(repo, f) or "/-")).exists() for f in files):
+        return
+    sizes = {f.rfilename: f.size or 0 for f in HfApi().model_info(repo, files_metadata=True).siblings
+             if f.rfilename.endswith(".safetensors")}
+    files = sorted(files or sizes)
+    total, seen, said = sum(sizes[f] for f in files), {}, [0.0]
+
+    class Report(tqdm):
+        """huggingface_hub drives one of these per download; the byte-counting ones matter."""
+
+        def __init__(self, *a, **k):
+            self.bytes = k.get("unit") == "B"
+            k.pop("name", None)
+            super().__init__(*a, **{**k, "disable": True})
+            self.count = k.get("initial") or 0
+
+        def update(self, n=1):
+            self.count += n or 0
+            if self.bytes:
+                seen[id(self)] = self.count
+                if time.time() - said[0] > 1:
+                    said[0] = time.time()
+                    print(f"rank {rank}: download {int(min(total, sum(seen.values())))} of {total}",
+                          file=sys.stderr, flush=True)
+
+    print(f"rank {rank}: download 0 of {total}", file=sys.stderr, flush=True)
+    snapshot_download(repo, allow_patterns=files, tqdm_class=Report)
 
 
 def sharded_load(repo, pipeline_group=None, tensor_group=None, return_config=False, *,
@@ -40,11 +77,11 @@ def sharded_load(repo, pipeline_group=None, tensor_group=None, return_config=Fal
             m = re.search(r"(?:^|\.)layers\.(\d+)\.", key)
             if m is None or start <= int(m.group(1)) < end:
                 files.add(f)
-        _download(repo, allow_patterns=sorted(files))
+        fetch(repo, group.rank(), files)
     else:
-        _download(repo, allow_patterns=["*.safetensors"])
+        fetch(repo, group.rank(), None)
 
-    tokenizer = load_tokenizer(model_path, tokenizer_config or {"trust_remote_code": True},
+    tokenizer = load_tokenizer(model_path, tokenizer_config or {"trust_remote_code": False},
                                eos_token_ids=config.get("eos_token_id", None))
     model, _ = load_model(model_path, lazy=True, strict=False)
     model.model.pipeline(group, split=split)

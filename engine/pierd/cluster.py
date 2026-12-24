@@ -2,56 +2,67 @@
 
 The Mac that starts it is rank 0: it runs the last layers, samples, and serves /v1 (pierd
 proxies to its shard). Every other Mac joins as a later rank and runs earlier layers. Each
-rank is a `python -m pierd.shard` child process talking mx.distributed's ring backend over TCP.
+rank is a `python -m pierd.shard` child process. They talk over mx.distributed's ring backend,
+which only listens on 127.0.0.1; link.Tunnel carries each connection to the next Mac, encrypted.
 """
 
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import urllib.request
 from pathlib import Path
 
 from . import hardware
+from .link import Tunnel
 
 RANK0_HTTP_PORT = 52510
 RING_PORT_BASE = 52520
+HEADROOM = 1.15  # room for the KV cache and activations beyond the weights
 LOG_DIR = Path.home() / "Library/Logs/Pier"
 
 
-def plan_split(num_layers: int, budgets: list[int], weights_bytes: int | None) -> list[int]:
-    """Layers per rank (rank 0 first), proportional to each node's Metal budget.
-    Every rank keeps its own copy of the embeddings and head, so those don't scale."""
-    total = sum(budgets)
-    raw = [num_layers * b / total for b in budgets]
-    split = [max(1, int(r)) for r in raw]
-    # Hand the leftover layers to whoever was rounded down the most.
-    while sum(split) < num_layers:
-        i = max(range(len(split)), key=lambda k: raw[k] - split[k])
-        split[i] += 1
-    while sum(split) > num_layers:
-        i = max(range(len(split)), key=lambda k: split[k] - raw[k])
-        split[i] -= 1
-    if weights_bytes:
-        per_layer = weights_bytes / num_layers
-        for layers, budget in zip(split, budgets):
-            if layers * per_layer * 1.15 > budget:
-                raise RuntimeError("Too big even for the whole cluster")
-    return split
+def plan_split(num_layers: int, weights_bytes: int, nodes: list[dict]) -> list[int]:
+    """Layers per rank, in the order of `nodes` ({free, budget, speed}).
+
+    Ranks take turns on every token, so the total time is lowest with as many layers as possible
+    on the fastest Mac; the others take what it can't hold. Sized by the memory that is free now,
+    or, if that isn't enough, by all that Metal allows."""
+    per_layer = weights_bytes / num_layers
+    order = sorted(range(len(nodes)), key=lambda i: -nodes[i]["speed"])
+    for field in ("free", "budget"):
+        split, left = [0] * len(nodes), num_layers
+        for k, i in enumerate(order):
+            fits = int(nodes[i][field] / HEADROOM / per_layer)
+            after = len(order) - k - 1  # every later rank needs a layer to be part of the ring
+            split[i] = max(1, min(fits, left - after))
+            left -= split[i]
+        if left == 0 and all(n * per_layer * HEADROOM <= node["budget"] for n, node in zip(split, nodes)):
+            return split
+    have = sum(n["budget"] for n in nodes) / HEADROOM
+    raise RuntimeError(f"Too big: it needs {weights_bytes / 1e9:.0f} GB and these Macs can hold {have / 1e9:.0f} GB")
+
+
+EMPTY_STATS = {"active": 0, "served": 0, "tokens_out": 0, "last_tps": None}
 
 
 class Shard:
     """A running shard process on this Mac, and what its log says."""
 
-    def __init__(self, rank: int, hosts: list[list[str]], split: list[int], repo: str):
+    def __init__(self, rank: int, next_port: int, split: list[int], repo: str):
         self.rank, self.split, self.repo = rank, split, repo
         self.state, self.error, self.layers = "loading", None, None
         self.started = time.time()
         self.loaded_at = None
+        self.progress = None  # {done, total} bytes while this Mac downloads its share
+        # Only this rank's own entry (where it listens) and the next one's (the tunnel) are used.
+        hosts = [["127.0.0.1:1"] for _ in split]
+        hosts[rank] = [f"127.0.0.1:{RING_PORT_BASE + rank}"]
+        hosts[(rank + 1) % len(split)] = [f"127.0.0.1:{next_port}"]
         fd, self.hostfile = tempfile.mkstemp(prefix="pier-hosts-", suffix=".json")
         with os.fdopen(fd, "w") as f:
             json.dump(hosts, f)
@@ -74,6 +85,9 @@ class Shard:
             if m:
                 self.layers = [int(m.group(1)), int(m.group(2))]
                 self.state, self.loaded_at = "ready", time.time()
+            if m := re.search(r"rank \d+: download (\d+) of (\d+)", line):
+                self.progress = {"done": int(m.group(1)), "total": int(m.group(2))}
+                continue
             if re.search(r"\w+(Error|Exception):", line):
                 last = line.strip()
         code = self.proc.wait()
@@ -96,91 +110,130 @@ class Shard:
 
     def snapshot(self) -> dict:
         return {"rank": self.rank, "state": self.state, "error": self.error, "layers": self.layers,
-                "repo": self.repo, "split": self.split, "loaded_at": self.loaded_at}
+                "repo": self.repo, "split": self.split, "loaded_at": self.loaded_at,
+                "progress": self.progress if self.state == "loading" else None}
 
 
 class Cluster:
-    def __init__(self):
+    def __init__(self, node_id: str):
+        self.node_id = node_id
+        self.link = None                # set by server.Node
+        self.peers = lambda: []         # live discovery snapshot, set by server.Node
+        self.pair_key = lambda _id: None
         self.shard: Shard | None = None
-        self.role = None            # None | "coordinator" | "member"
-        self.members: list[dict] = []  # coordinator only: the peers it enlisted
+        self.tunnel: Tunnel | None = None
+        self.awake: subprocess.Popen | None = None
+        self.role = None                # None | "coordinator" | "member"
+        self.members: list[dict] = []   # coordinator only: the peers it enlisted
         self.coordinator: str | None = None
-        self.lock = threading.Lock()
+        self.session: tuple[str, bytes] | None = None
+        self.stats = dict(EMPTY_STATS)
+        self.lock = threading.RLock()
 
     # ---- coordinator side
 
-    def start(self, repo: str, peers: list[dict], weights_bytes: int | None):
-        from huggingface_hub import hf_hub_download
+    def start(self, repo: str, peers: list[dict]):
+        from huggingface_hub import HfApi, hf_hub_download
 
         if not peers:
-            raise RuntimeError("No other Macs to split across")
+            raise RuntimeError("No paired Macs to split across")
         with open(hf_hub_download(repo, "config.json")) as f:
             cfg = json.load(f)
         cfg = cfg.get("text_config", cfg)
         num_layers = cfg["num_hidden_layers"]
-        budgets = [hardware.gpu_budget_bytes()] + [p["info"]["gpu_budget_bytes"] for p in peers]
-        split = plan_split(num_layers, budgets, weights_bytes)
-
-        # Ring addresses: loopback when every rank is on this Mac, else the LAN address this Mac
-        # uses to reach the peers.
-        if all(p["link"] == "same" for p in peers):
-            ips = ["127.0.0.1"] * (1 + len(peers))
-        else:
-            remote = next(p for p in peers if p["link"] != "same")
-            mine = _source_ip(remote["ip"])
-            ips = [mine] + [mine if p["link"] == "same" else p["ip"] for p in peers]
-        hosts = [[f"{ip}:{RING_PORT_BASE + r}"] for r, ip in enumerate(ips)]
-
         self.stop()
+        weights = sum(f.size or 0 for f in HfApi().model_info(repo, files_metadata=True).siblings
+                      if f.rfilename.endswith(".safetensors"))
+        me = hardware.static_info()
+        split = plan_split(num_layers, weights, [
+            {"free": hardware.free_budget_bytes(), "budget": hardware.gpu_budget_bytes(),
+             "speed": hardware.bandwidth(me["chip"])},
+            *({"free": p["info"]["free_budget_bytes"], "budget": p["info"]["gpu_budget_bytes"],
+               "speed": hardware.bandwidth(p["info"]["chip"])} for p in peers)])
+
+        session, key = secrets.token_hex(8), secrets.token_bytes(32)
+        ring = [self.node_id] + [p["id"] for p in peers]
         with self.lock:
-            self.role, self.members = "coordinator", []
-            for rank, peer in enumerate(peers, start=1):
-                host = "127.0.0.1" if peer["link"] == "same" else peer["ip"]
-                _post(f"http://{host}:{peer['port']}/pier/cluster/join",
-                      {"rank": rank, "hosts": hosts, "split": split, "repo": repo})
-                self.members.append({**peer, "rank": rank, "layers_count": split[rank]})
-            self.shard = Shard(0, hosts, split, repo)
+            self.role, self.session, self.stats = "coordinator", (session, key), dict(EMPTY_STATS)
+            try:
+                for rank, peer in enumerate(peers, start=1):
+                    self.link.call(peer, self.pair_key(peer["id"]),
+                                   {"op": "join", "rank": rank, "ring": ring, "split": split, "repo": repo,
+                                    "session": session, "key": key.hex()}, timeout=30)
+                    self.members.append({**peer, "rank": rank, "layers_count": split[rank]})
+                self._run(0, ring, split, repo)
+            except Exception:
+                self.stop()
+                raise
 
     # ---- member side
 
-    def join(self, rank: int, hosts, split, repo: str, coordinator: str):
+    def join(self, coordinator: str, msg: dict):
         self.stop(notify=False)
         with self.lock:
             self.role, self.coordinator = "member", coordinator
-            self.shard = Shard(rank, hosts, split, repo)
+            self.session = (msg["session"], bytes.fromhex(msg["key"]))
+            self._run(int(msg["rank"]), msg["ring"], msg["split"], msg["repo"])
+
+    # ---- both
+
+    def _run(self, rank: int, ring: list[str], split: list[int], repo: str):
+        nxt = (rank + 1) % len(ring)
+        session, key = self.session
+
+        def find():
+            peer = next((p for p in self.peers() if p["id"] == ring[nxt] and p.get("reachable")), None)
+            if not peer:
+                raise ConnectionError("The next Mac isn't answering")
+            return peer
+        self.tunnel = Tunnel(self.link, find, session, key, nxt, lambda why: self.lost(session, why))
+        self.shard = Shard(rank, self.tunnel.port, split, repo)
+        # Stay awake while serving, lid open; goes away with the shard process.
+        self.awake = subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(self.shard.proc.pid)])
+
+    def ring_port(self, session_identity: str, msg: dict) -> dict:
+        """A ring connection from the previous rank arrived: which local port it goes to."""
+        with self.lock:
+            if not self.session or session_identity != f"session:{self.session[0]}" or not self.shard \
+                    or msg.get("rank") != self.shard.rank:
+                raise RuntimeError("Not part of this split")
+            session = self.session[0]
+            return {"port": RING_PORT_BASE + self.shard.rank, "closed": lambda why: self.lost(session, why)}
+
+    def session_key(self, identity: str) -> bytes | None:
+        s = self.session
+        return s[1] if s and identity == f"session:{s[0]}" else None
+
+    def lost(self, session: str, why: str):
+        """A connection between ranks dropped. MLX would wait forever, so end the split here,
+        keeping the reason on show."""
+        with self.lock:
+            if not self.session or self.session[0] != session or not self.shard or self.shard.state == "stopped":
+                return
+            shard, error = self.shard, self.shard.error or why
+        shard.stop()
+        shard.state, shard.error = "error", error
 
     def stop(self, notify: bool = True):
         with self.lock:
-            if self.shard:
-                self.shard.stop()
-            if notify and self.role == "coordinator":
-                for m in self.members:
-                    host = "127.0.0.1" if m["link"] == "same" else m["ip"]
-                    try:
-                        _post(f"http://{host}:{m['port']}/pier/cluster/leave", {})
-                    except Exception:
-                        pass
-            self.shard, self.role, self.members, self.coordinator = None, None, [], None
+            shard, tunnel, members = self.shard, self.tunnel, self.members
+            notify = notify and self.role == "coordinator"
+            self.shard = self.tunnel = self.role = self.coordinator = self.session = None
+            self.members = []
+        if shard:
+            shard.stop()
+        if tunnel:
+            tunnel.close()
+        if notify:
+            for m in members:
+                try:
+                    self.link.call(m, self.pair_key(m["id"]), {"op": "leave"}, timeout=5)
+                except Exception:
+                    pass  # it ends by itself when the ring connection closes
 
     def snapshot(self) -> dict | None:
-        if not self.shard:
+        shard = self.shard
+        if not shard:
             return None
-        return {"role": self.role, **self.shard.snapshot(),
+        return {"role": self.role, **shard.snapshot(),
                 "members": [{"id": m["id"], "rank": m["rank"]} for m in self.members]}
-
-
-def _source_ip(dest: str) -> str:
-    out = subprocess.run(["route", "-n", "get", dest], capture_output=True, text=True).stdout
-    m = re.search(r"interface:\s*(\S+)", out)
-    if m:
-        addr = subprocess.run(["ipconfig", "getifaddr", m.group(1)], capture_output=True, text=True).stdout.strip()
-        if addr:
-            return addr
-    raise RuntimeError(f"No route to {dest}")
-
-
-def _post(url: str, body: dict):
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        return json.loads(r.read() or b"{}")

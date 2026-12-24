@@ -37,8 +37,12 @@ def main():
     discovery = None
     if not os.environ.get("PIER_NO_BONJOUR"):
         discovery = Discovery(nid, name or hardware.static_info()["name"], port)
-    node = Node(nid, name, port, runtime, discovery)
+    # A second node on this Mac (PIER_NODE_ID) keeps its own pairs.
+    pairs = Path.home() / "Library/Application Support/Pier" / \
+        ("pairs.json" if not os.environ.get("PIER_NODE_ID") else f"pairs-{nid}.json")
+    node = Node(nid, name, port, runtime, discovery, pairs)
     httpd = serve(node)
+    node.link.start()
     if discovery:
         discovery.start()
 
