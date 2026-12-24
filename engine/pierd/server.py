@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import hardware, models, net
-from .cluster import RANK0_HTTP_PORT, Cluster
+from .cluster import SHARD_HTTP, Cluster
 from .link import Link
 from .pairing import Pairing
 
@@ -23,7 +23,7 @@ class Node:
         self.name_override = name
         self.runtime, self.discovery = runtime, discovery
         self.pairing = Pairing(node_id, name or hardware.static_info()["name"], pairs_path)
-        self.cluster = Cluster(node_id)
+        self.cluster = Cluster(node_id, port)
         self.link = Link(node_id, port, self._link_key, self._link_op)
         self.cluster.link, self.cluster.peers = self.link, self.peers
         self.cluster.pair_key = self.pairing.key
@@ -300,7 +300,7 @@ def make_handler(node: Node):
             # A request must not be able to change what the Macs have loaded.
             body = {k: v for k, v in body.items() if k not in ("adapters", "draft_model")}
             body["model"] = cluster.shard.repo
-            conn = http.client.HTTPConnection("127.0.0.1", RANK0_HTTP_PORT, timeout=600)
+            conn = http.client.HTTPConnection("127.0.0.1", node.port + SHARD_HTTP, timeout=600)
             sent = False
             stats = cluster.stats
             stats["active"] += 1

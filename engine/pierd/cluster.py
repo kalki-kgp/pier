@@ -20,8 +20,9 @@ from pathlib import Path
 from . import hardware
 from .link import Tunnel
 
-RANK0_HTTP_PORT = 52510
-RING_PORT_BASE = 52520
+# Ports on 127.0.0.1, counted from pierd's own (52500): the rank-0 server and each rank's ring end.
+SHARD_HTTP = 10
+RING = 20
 HEADROOM = 1.15  # room for the KV cache and activations beyond the weights
 LOG_DIR = Path.home() / "Library/Logs/Pier"
 
@@ -53,7 +54,7 @@ EMPTY_STATS = {"active": 0, "served": 0, "tokens_out": 0, "last_tps": None}
 class Shard:
     """A running shard process on this Mac, and what its log says."""
 
-    def __init__(self, rank: int, next_port: int, split: list[int], repo: str):
+    def __init__(self, port: int, rank: int, next_port: int, split: list[int], repo: str):
         self.rank, self.split, self.repo = rank, split, repo
         self.state, self.error, self.layers = "loading", None, None
         self.started = time.time()
@@ -61,16 +62,16 @@ class Shard:
         self.progress = None  # {done, total} bytes while this Mac downloads its share
         # Only this rank's own entry (where it listens) and the next one's (the tunnel) are used.
         hosts = [["127.0.0.1:1"] for _ in split]
-        hosts[rank] = [f"127.0.0.1:{RING_PORT_BASE + rank}"]
+        hosts[rank] = [f"127.0.0.1:{port + RING + rank}"]
         hosts[(rank + 1) % len(split)] = [f"127.0.0.1:{next_port}"]
         fd, self.hostfile = tempfile.mkstemp(prefix="pier-hosts-", suffix=".json")
         with os.fdopen(fd, "w") as f:
             json.dump(hosts, f)
         env = {**os.environ, "MLX_RANK": str(rank), "MLX_HOSTFILE": self.hostfile,
                "PIER_SPLIT": json.dumps(split), "PIER_REPO": repo,
-               "PIER_SHARD_PORT": str(RANK0_HTTP_PORT), "PYTHONUNBUFFERED": "1"}
+               "PIER_SHARD_PORT": str(port + SHARD_HTTP), "PYTHONUNBUFFERED": "1"}
         LOG_DIR.mkdir(parents=True, exist_ok=True)
-        self.log = open(LOG_DIR / f"shard-rank{rank}.log", "w")
+        self.log = open(LOG_DIR / f"shard-{port}-rank{rank}.log", "w")
         self.proc = subprocess.Popen([sys.executable, "-m", "pierd.shard"], env=env,
                                      cwd=Path(__file__).resolve().parent.parent,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -115,8 +116,8 @@ class Shard:
 
 
 class Cluster:
-    def __init__(self, node_id: str):
-        self.node_id = node_id
+    def __init__(self, node_id: str, port: int):
+        self.node_id, self.port = node_id, port
         self.link = None                # set by server.Node
         self.peers = lambda: []         # live discovery snapshot, set by server.Node
         self.pair_key = lambda _id: None
@@ -187,7 +188,7 @@ class Cluster:
                 raise ConnectionError("The next Mac isn't answering")
             return peer
         self.tunnel = Tunnel(self.link, find, session, key, nxt, lambda why: self.lost(session, why))
-        self.shard = Shard(rank, self.tunnel.port, split, repo)
+        self.shard = Shard(self.port, rank, self.tunnel.port, split, repo)
         # Stay awake while serving, lid open; goes away with the shard process.
         self.awake = subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(self.shard.proc.pid)])
 
@@ -198,7 +199,7 @@ class Cluster:
                     or msg.get("rank") != self.shard.rank:
                 raise RuntimeError("Not part of this split")
             session = self.session[0]
-            return {"port": RING_PORT_BASE + self.shard.rank, "closed": lambda why: self.lost(session, why)}
+            return {"port": self.port + RING + self.shard.rank, "closed": lambda why: self.lost(session, why)}
 
     def session_key(self, identity: str) -> bytes | None:
         s = self.session
