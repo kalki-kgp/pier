@@ -5,7 +5,8 @@ Turns a Mac into a private, OpenAI-compatible LLM server running MLX models on A
 - `engine/` – `pierd`, a Python daemon (MLX + mlx-lm). The HTTP API is on :52500.
   - `/v1/chat/completions` and `/v1/models` – OpenAI-compatible, streaming, open to the network
   - `/pier/*` – control API for the app (status, models, download, load). State-changing calls only work from this Mac.
-  - Bonjour `_pier._tcp` discovery; the link to each peer is classified as Thunderbolt Bridge, Wi-Fi, Ethernet, or same Mac
+  - Bonjour `_pier._tcp` discovery through macOS's own `dns_sd`. Every path to a peer is tried on its own interface, and the best working one is used: Thunderbolt, USB-C cable, Ethernet, then Wi-Fi
+  - Websites can't use the control API, and only pages on the local network can use `/v1`
 - `app/` – SwiftUI app. It starts `pierd` if nothing is listening and stops it on quit.
 
 ## Install
@@ -33,9 +34,21 @@ cd engine && PIER_PORT=52501 PIER_NAME="Mac mini (test)" PIER_NODE_ID=fake0000te
 Stop only the test node: `lsof -ti tcp:52501 -sTCP:LISTEN | xargs kill`
 
 ## Split mode (one model across Macs)
-- This Mac becomes rank 0 and runs the last layers. It tells each peer (`/pier/cluster/join`) to run `pierd.shard` as a later rank. Ranks talk over mx.distributed's ring backend (TCP), on ports 52520+rank.
-- Layers are split in proportion to each Mac's Metal budget (`cluster.plan_split`). `shard.sharded_load` replaces mlx-lm's loader so it can take that split and handle single-file checkpoints. Each Mac downloads only the shard files it needs.
-- Rank 0 runs mlx-lm's server on 127.0.0.1:52510; pierd proxies `/v1` to it. Members answer `/v1` with 409.
+Use it for a model that's too big for one Mac. The Macs take turns on every token, so a model that already fits on your fastest Mac runs faster there alone.
+
+1. Open Pier on both Macs. A cable between them is best. A plain USB-C charging cable works (macOS makes a direct network over it, about 1 ms away); Wi-Fi works too, but is much less steady.
+2. Click **Pair** on the link between the Macs and check that both show the same 6-digit code.
+3. Choose a model and click **Split across 2 Macs**. Each Mac downloads only the files it needs.
+
+How it works:
+- This Mac becomes rank 0 and runs the last layers. Paired Macs run `pierd.shard` as the later ranks, on the earlier layers.
+- Layers go to the fastest Mac first, as many as its free memory allows, and the others take the rest (`cluster.plan_split`).
+- Ranks talk over mx.distributed's ring backend, which only listens on 127.0.0.1. `link.py` carries it between Macs over TLS keyed by the pairing (pierd's port + 40), on the path discovery picked.
+- Rank 0 runs mlx-lm's server on 127.0.0.1:52510; pierd proxies `/v1` to it and only ever serves the model the split was started with. Members answer `/v1` with 409.
+- If a Mac drops out, the split stops and says why.
 - Only architectures whose mlx-lm module uses `PipelineMixin` can split. Detected live (`models.splittable`): Qwen2/2.5, Qwen3-MoE/3.5/Next, DeepSeek, GLM-4-MoE, Ministral/Mistral 4. Plain Qwen3, Llama and Gemma can't.
-- Verified on one Mac with two ranks: greedy output is identical to the unsplit model.
-- Not yet: pairing/auth between Macs. Any device that advertises `_pier._tcp` on the LAN counts as a peer. RDMA/jaccl for TB5 Macs. Per-request stats in split mode.
+- Not yet: RDMA/jaccl for TB5 Macs.
+
+Running `pierd` by hand over SSH: macOS blocks background programs from the local network until they're allowed, so keep it attached to the session.
+
+Tests: `cd engine && .venv/bin/python -m unittest discover tests`

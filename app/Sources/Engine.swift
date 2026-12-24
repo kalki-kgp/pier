@@ -31,6 +31,7 @@ struct NodeInfo: Codable, Equatable {
 struct Progress: Codable, Equatable {
     let done: Int64
     let total: Int64
+    var fraction: Double { total > 0 ? min(1, Double(done) / Double(total)) : 0 }
     var text: String { "\(Fmt.size(done)) of \(Fmt.size(total))" }
 }
 
@@ -259,7 +260,7 @@ final class Engine: ObservableObject {
             let s = try await get("/pier/status", as: Status.self)
             if s != status { status = s }
             // The picker follows whatever is actually being served, however it was started.
-            if s.runtime.state == "ready", let repo = s.runtime.repo, repo != selectedRepo { selectedRepo = repo }
+            if s.runtime.state == "ready" || s.split?.role == "coordinator", let repo = s.runtime.repo, repo != selectedRepo { selectedRepo = repo }
             if !connected { connected = true; problem = nil }
             return true
         } catch {

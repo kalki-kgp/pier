@@ -188,7 +188,11 @@ struct NodeCard: View {
             } else if let layers = node.layers, layers.count == 2 {
                 spec("Layers", "\(layers[0])–\(layers[1])")
             }
-            MemoryBar(fraction: used, height: 4).padding(.top, 8)
+            if let progress = node.progress {
+                ProgressView(value: progress.fraction).tint(Chrome.accent).padding(.top, 6)
+            } else {
+                MemoryBar(fraction: used, height: 4).padding(.top, 8)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
