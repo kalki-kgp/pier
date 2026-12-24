@@ -31,19 +31,23 @@ def plan_split(num_layers: int, weights_bytes: int, nodes: list[dict]) -> list[i
     """Layers per rank, in the order of `nodes` ({free, budget, speed}).
 
     Ranks take turns on every token, so the total time is lowest with as many layers as possible
-    on the fastest Mac; the others take what it can't hold. Sized by the memory that is free now,
-    or, if that isn't enough, by all that Metal allows."""
-    per_layer = weights_bytes / num_layers
-    order = sorted(range(len(nodes)), key=lambda i: -nodes[i]["speed"])
-    for field in ("free", "budget"):
-        split, left = [0] * len(nodes), num_layers
-        for k, i in enumerate(order):
-            fits = int(nodes[i][field] / HEADROOM / per_layer)
-            after = len(order) - k - 1  # every later rank needs a layer to be part of the ring
-            split[i] = max(1, min(fits, left - after))
-            left -= split[i]
-        if left == 0 and all(n * per_layer * HEADROOM <= node["budget"] for n, node in zip(split, nodes)):
-            return split
+    on the fastest Mac, within the memory that is free now; the others take what it can't hold.
+    If the free memory doesn't add up to enough, the shortfall is shared out by how much more
+    Metal allows each Mac, rather than landing on one of them."""
+    per_layer = weights_bytes / num_layers * HEADROOM
+    most = [int(n["budget"] / per_layer) for n in nodes]
+    if sum(most) >= num_layers and min(most) >= 1:
+        split, left = [1] * len(nodes), num_layers - len(nodes)  # every rank needs a layer
+        for i in sorted(range(len(nodes)), key=lambda i: -nodes[i]["speed"]):
+            more = max(0, min(int(nodes[i]["free"] / per_layer) - 1, most[i] - 1, left))
+            split[i] += more
+            left -= more
+        room = [max(1, m - n) for m, n in zip(most, split)]
+        while left > 0:
+            i = max(range(len(nodes)), key=lambda i: (most[i] - split[i]) / room[i])
+            split[i] += 1
+            left -= 1
+        return split
     have = sum(n["budget"] for n in nodes) / HEADROOM
     raise RuntimeError(f"Too big: it needs {weights_bytes / 1e9:.0f} GB and these Macs can hold {have / 1e9:.0f} GB")
 

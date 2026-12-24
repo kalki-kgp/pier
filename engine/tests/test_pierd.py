@@ -38,7 +38,12 @@ class Split(unittest.TestCase):
         self.assertEqual(sum(split), 48)
         self.assertGreater(split[0], 8)
 
-    def test_uses_the_full_budget_when_free_memory_is_short(self):
+    def test_a_shortfall_is_shared(self):
+        # Seen for real: 4.4 GB and 7.2 GB free for a 17.2 GB model must not put it all on one Mac.
+        m1, m5 = self.plan(48, 17.2, 4.4, 7.2)
+        self.assertEqual(m1 + m5, 48)
+        self.assertGreaterEqual(m1, 10)
+        self.assertLess(m5, 39)
         self.assertEqual(sum(self.plan(48, 32.4, 1, 1)), 48)
 
     def test_too_big(self):
