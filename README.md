@@ -18,6 +18,8 @@ xattr -dr com.apple.quarantine /Applications/Pier.app
 open /Applications/Pier.app
 ```
 
+Pier asks GitHub once a day whether a newer version is out (the app menu has a switch for it) and shows **Update** in its window. One click downloads it, checks it and restarts. Macs that share a model need the same version.
+
 ## Build from source
 ```sh
 cd engine && uv venv --python 3.13 && uv pip install -r pyproject.toml
@@ -37,6 +39,7 @@ Stop only the test node: `lsof -ti tcp:52501 -sTCP:LISTEN | xargs kill`
 **Get models…** in the model menu searches every MLX model on Hugging Face that can chat; you can also paste a model's link.
 - Each result says where it would run: on this Mac, on another one, or on your Macs together. For Qwen4 that counts the memory it needs, not the size of its file.
 - With paired Macs you choose which one downloads it. The best one comes first, with its free space.
+- Without internet a download waits, and it goes on after Pier restarts. At most one file (about 5 GB) starts over.
 - Cancelling or deleting frees the space, except for files another model also uses.
 - Models that ask you to accept terms on huggingface.co can't be downloaded yet, because Pier has no sign-in.
 

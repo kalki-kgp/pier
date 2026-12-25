@@ -4,6 +4,7 @@ import http.client
 import json
 import socket
 import ssl
+import os
 import tempfile
 import threading
 import time
@@ -355,13 +356,54 @@ class Catalog(unittest.TestCase):
 
     def test_download_counts_bytes_as_they_arrive(self):
         """Received and written bytes are two counts of the same thing, per model."""
-        from pierd import fetch
-        with mock.patch.object(fetch, "bars", []):
+        from pierd import download
+        with mock.patch.object(download, "bars", []):
             for received, written in ((90, 40), (10, 25)):
                 for n in (received, written):
-                    fetch.Bar(unit="B", total=0, name="x").update(n)
-            fetch.Bar(range(3), desc="Fetching 3 files")
-            self.assertEqual(fetch.arrived(), 90 + 25)
+                    download.Bar(unit="B", total=0, name="x").update(n)
+            download.Bar(range(3), desc="Fetching 3 files")
+            self.assertEqual(download.arrived(), 90 + 25)
+
+    def test_download_waits_for_the_internet_and_survives_a_restart(self):
+        d, kept, tries = models.Downloads(), Path(tempfile.mkdtemp()) / "downloads.json", []
+
+        def fetch(repo, job):
+            tries.append(json.loads(kept.read_text()))
+            job["state"] = "downloading"
+            if len(tries) < 3:
+                raise RuntimeError("LocalEntryNotFoundError: Got: ConnectError: [Errno 8] nodename nor servname provided")
+            job["state"] = "done"
+        kept.write_text('["a/b"]')
+        with mock.patch.object(d, "_fetch", fetch), mock.patch.object(models.time, "sleep", lambda s: threading.Event().wait(0.001)):
+            d.carry_on(kept)
+            for _ in range(500):
+                if not d.active:
+                    break
+                threading.Event().wait(0.01)
+        self.assertEqual((tries, d.active, kept.read_text()), ([["a/b"]] * 3, {}, "[]"))
+
+        def refuse(repo, job):
+            tries.append(1)
+            raise RuntimeError("GatedRepoError: 403 Client Error")
+        tries.clear()
+        with mock.patch.object(d, "_fetch", refuse), mock.patch.object(models.time, "sleep", lambda s: threading.Event().wait(0.001)):
+            d.start("a/b")
+            threading.Event().wait(0.3)
+        self.assertEqual((len(tries), d.active["a/b"]["state"], kept.read_text()), (1, "failed", "[]"))
+        self.assertIn("accept their terms", d.active["a/b"]["error"])
+
+    def test_half_written_files_go(self):
+        d = Path(tempfile.mkdtemp())
+        old, new, whole = d / "a.1.incomplete", d / "a.2.incomplete", d / "a"
+        for f in (old, new, whole):
+            f.write_text("x")
+        os.utime(old, (0, 0))
+        models._drop_halves([d])
+        self.assertEqual(sorted(d.iterdir()), [whole, new])
+        models._drop_halves([d], {new})
+        self.assertEqual(sorted(d.iterdir()), [whole, new])
+        models._drop_halves([d], set())
+        self.assertEqual(sorted(d.iterdir()), [whole])
 
     def test_other_version_is_refused(self):
         from pierd.cluster import Cluster

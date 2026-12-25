@@ -27,6 +27,13 @@ find "$RES" -name "__pycache__" -type d -prune -exec rm -rf {} +
 # Compile now: the app must never write into its own signed bundle.
 "$PY" -m compileall -q -j 0 "$RES/engine" "$RES/python/lib/python3.13" >/dev/null || true
 
+# Every part of the engine has to load with the packages in the bundle.
+PYTHONPATH="$RES/engine:$RES/engine/site-packages" "$PY" -B -c '
+import importlib, pkgutil, pierd
+names = [m.name for m in pkgutil.walk_packages(pierd.__path__, "pierd.") if not m.name.endswith("__main__")]
+for name in names: importlib.import_module(name)
+print(len(names), "engine modules load")'
+
 codesign --force --deep --sign - --identifier dev.kalki.pier "$APP"
 codesign --verify --deep --strict "$APP"
 

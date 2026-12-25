@@ -227,10 +227,10 @@ struct DownloadRow: View {
         let mac = download.on.map { "To \($0) · " } ?? ""
         switch download.state {
         case "failed": return mac + (download.error ?? "Download failed")
-        case "starting": return mac + "Starting…"
+        case "starting": return mac + (download.error ?? "Starting…")
         case "done": return mac + "Done"
         default:
-            let left = download.secondsLeft.map { " · \(Fmt.wait($0)) left" } ?? ""
+            let left = (download.error ?? download.secondsLeft.map { "\(Fmt.wait($0)) left" }).map { " · \($0)" } ?? ""
             return mac + "\(Fmt.size(download.done)) of \(Fmt.size(download.total))\(left)"
         }
     }

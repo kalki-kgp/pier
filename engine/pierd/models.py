@@ -296,10 +296,34 @@ def _remove(repo: str) -> None:
         shutil.rmtree(folder)
 
 
+OFFLINE = "Lost the connection to Hugging Face. Download it again, it keeps the files it has"
+WAITING = "Waiting for the internet"
+PATIENCE = 6 * 3600                          # how long it waits for the internet to come back
+STALLED = 300                                # nothing arrived for this long: start the file over
+
+
 class Downloads:
     def __init__(self):
         self.active: dict[str, dict] = {}
         self.lock = threading.Lock()
+        self.kept: Path | None = None        # the unfinished ones, for the next start of Pier
+
+    def carry_on(self, kept: Path) -> None:
+        """Goes on with what was downloading when Pier quit."""
+        self.kept = kept
+        try:
+            repos = json.loads(kept.read_text())
+        except (OSError, ValueError):
+            return
+        for repo in repos:
+            try:
+                self.start(repo)
+            except ValueError:
+                pass
+
+    def _keep(self) -> None:
+        if self.kept:
+            self.kept.write_text(json.dumps([r for r, j in self.active.items() if j["state"] in ("starting", "downloading")]))
 
     def start(self, repo: str) -> None:
         checked(repo)
@@ -310,7 +334,9 @@ class Downloads:
             if state and state != "failed":
                 return
             self.active[repo] = {"repo": repo, "total": _size_cache.get(repo), "done": 0,
-                                 "state": "starting", "error": None, "seconds_left": None, "proc": None}
+                                 "state": "starting", "error": None, "seconds_left": None, "proc": None,
+                                 "parts": [repo], "had": 0}
+            self._keep()
         threading.Thread(target=self._run, args=(repo,), daemon=True).start()
 
     def cancel(self, repo: str) -> None:
@@ -318,77 +344,110 @@ class Downloads:
             job = self.active.get(repo)
         if job and job["state"] in ("starting", "downloading"):
             job["state"] = "cancelled"
+            self._keep()
             if job["proc"]:
                 job["proc"].kill()
 
     def snapshot(self) -> list[dict]:
         with self.lock:
-            return [{k: v for k, v in j.items() if k != "proc"} for j in self.active.values()
+            return [{k: v for k, v in j.items() if k not in ("proc", "new", "parts", "had")} for j in self.active.values()
                     if j["state"] != "cancelled"]
 
     def _run(self, repo: str) -> None:
         job = self.active[repo]
         try:
-            parts = [(repo, None, WANTED)]
-            if extra := qwen4.drafter(_config(repo)):  # its helper, so the first start needs no internet
-                parts.append((*extra, DRAFTER_WANTED))
-            job["total"] = sum(s.size or 0 for name, revision, wanted in parts
-                               for s in api.model_info(name, revision=revision, files_metadata=True).siblings
-                               if any(fnmatch.fnmatch(s.rfilename, w) for w in wanted))
-
-            folders = [_repo_dir(name) / "blobs" for name, _, _ in parts]
-            new = [name for (name, _, _), d in zip(parts, folders) if _dir_bytes(d) < 50e6]  # nothing but small files
-            for d in folders:                # the hub library never goes on with a half-written file
-                for f in d.glob("*.incomplete"):
-                    if time.time() - f.stat().st_mtime > 600:
-                        f.unlink(missing_ok=True)
-            others = {f for d in folders for f in d.glob("*.incomplete")}
-            had = min(job["total"], sum(_dir_bytes(d) for d in folders))
-            job["done"], free = had, hardware.disk_free_bytes()
-            if (left := job["total"] - job["done"]) > free - 2 * 1024**3:
-                raise RuntimeError(f"Not enough space: it needs {left / 1e9:.1f} GB more and {free / 1e9:.1f} GB is free")
-            if job["state"] == "cancelled":
-                return
-            proc = subprocess.Popen([sys.executable, "-m", "pierd.fetch", json.dumps(parts)],
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            job["proc"] = proc
-            if job["state"] == "cancelled":  # just now
-                proc.kill()
-                return
-            job["state"] = "downloading"
-            said: list[str] = []             # read all along: a full pipe would stop the download
-            threading.Thread(target=lambda: said.extend(proc.stderr), daemon=True).start()
-
-            def count():
-                for line in proc.stdout:
-                    job["done"] = min(job["total"], had + int(line))
-            threading.Thread(target=count, daemon=True).start()
-            subprocess.Popen(["caffeinate", "-i", "-w", str(proc.pid)])  # a big one takes longer than a Mac stays awake
-            seen = [(time.time(), job["done"])]
-            while proc.poll() is None:
-                time.sleep(0.5)
-                seen = [*seen[-59:], (time.time(), job["done"])]
-                rate = (seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])
-                job["seconds_left"] = int((job["total"] - job["done"]) / rate) if rate > 0 and len(seen) > 20 else None
-            if job["state"] == "cancelled":
-                for name in new:             # nobody would find these parts again
-                    _remove(name)
-                for d in folders:
-                    for f in set(d.glob("*.incomplete")) - others:
-                        f.unlink(missing_ok=True)
-                return
-            if proc.returncode != 0:
-                raise RuntimeError(_plain("".join(said), proc.returncode))
-            job["done"], job["state"] = job["total"], "done"
+            news, wasted = time.time(), 0    # when a file was last finished, and tries that lost a half one
+            while True:
+                try:
+                    self._fetch(repo, job)
+                    break
+                except Exception as e:
+                    problem = _plain(str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}")
+                    finished = sum(_dir_bytes(_repo_dir(name) / "blobs") for name in job["parts"])
+                    if finished > job["had"]:
+                        news, wasted = time.time(), 0
+                    elif job["done"] > job["had"]:
+                        wasted += 1
+                    if job["state"] == "cancelled" or problem != OFFLINE or wasted > 10 or time.time() - news > PATIENCE:
+                        raise RuntimeError(problem) from e
+                    job["error"], job["seconds_left"] = WAITING, None
+                    for _ in range(20):
+                        if job["state"] != "cancelled":
+                            time.sleep(0.5)
         except Exception as e:
             if job["state"] != "cancelled":
-                job["state"], job["error"] = "failed", _plain(f"{type(e).__name__}: {e}")
+                job["state"], job["error"] = "failed", str(e)
         finally:
+            with self.lock:
+                self._keep()
             if job["state"] != "cancelled":
                 time.sleep(1.5)              # let the UI see the final state before the row turns local
             with self.lock:
                 if self.active.get(repo) is job and job["state"] != "failed":
                     del self.active[repo]
+
+    def _fetch(self, repo: str, job: dict) -> None:
+        parts = [(repo, None, WANTED)]
+        if extra := qwen4.drafter(_config(repo)):  # its helper, so the first start needs no internet
+            parts.append((*extra, DRAFTER_WANTED))
+        job["parts"] = [name for name, _, _ in parts]
+        job["total"] = sum(s.size or 0 for name, revision, wanted in parts
+                           for s in api.model_info(name, revision=revision, files_metadata=True).siblings
+                           if any(fnmatch.fnmatch(s.rfilename, w) for w in wanted))
+
+        folders = [_repo_dir(name) / "blobs" for name, _, _ in parts]
+        job.setdefault("new", [name for (name, _, _), d in zip(parts, folders) if _dir_bytes(d) < 50e6])  # nothing but small files
+        _drop_halves(folders)
+        others = _halves(folders)
+        had = min(job["total"], sum(_dir_bytes(d) for d in folders))
+        job["had"], job["done"], free = had, had, hardware.disk_free_bytes()
+        if (left := job["total"] - job["done"]) > free - 2 * 1024**3:
+            raise RuntimeError(f"Not enough space: it needs {left / 1e9:.1f} GB more and {free / 1e9:.1f} GB is free")
+        if job["state"] == "cancelled":
+            return
+        proc = subprocess.Popen([sys.executable, "-m", "pierd.download", json.dumps(parts)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        job["proc"] = proc
+        if job["state"] == "cancelled":      # just now
+            proc.kill()
+            return
+        job["state"] = "downloading"
+        said: list[str] = []                 # read all along: a full pipe would stop the download
+        threading.Thread(target=lambda: said.extend(proc.stderr), daemon=True).start()
+
+        def count():
+            for line in proc.stdout:
+                now = min(job["total"], had + int(line))
+                if now > job["done"]:
+                    job["done"], job["error"] = now, None
+        threading.Thread(target=count, daemon=True).start()
+        subprocess.Popen(["caffeinate", "-i", "-w", str(proc.pid)])  # a big one takes longer than a Mac stays awake
+        seen = [(time.time(), job["done"])]
+        news, before = time.time(), job["done"]
+        while proc.poll() is None:
+            time.sleep(0.5)
+            if job["done"] != before or job["done"] >= job["total"]:  # at the end it only checks the files
+                news, before = time.time(), job["done"]
+            elif time.time() - news > STALLED:   # the hub library can wait forever on a dead connection
+                proc.kill()
+                proc.wait()
+                _drop_halves(folders, others)
+                raise RuntimeError(OFFLINE)
+            elif time.time() - news > 15:
+                job["error"] = WAITING
+            seen = [*seen[-59:], (time.time(), job["done"])]
+            rate = (seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])
+            job["seconds_left"] = int((job["total"] - job["done"]) / rate) if rate > 0 and len(seen) > 20 else None
+        if job["state"] == "cancelled":
+            for name in job["new"]:          # nobody would find these parts again
+                _remove(name)
+            _drop_halves(folders, others)
+            return
+        if proc.returncode != 0:
+            _drop_halves(folders, others)
+            raise RuntimeError("".join(said) or f"exit {proc.returncode}")
+        _drop_halves(folders)
+        job["done"], job["state"] = job["total"], "done"
 
 
 def _config(repo: str) -> dict:
@@ -398,16 +457,33 @@ def _config(repo: str) -> dict:
 
 def _plain(problem: str, code: int | None = None) -> str:
     """What to tell a person when a download fails."""
+    # The hub library and its transfer part (CAS) each have their own words for no internet.
+    if re.search(r"Connect(ion)?(Error|Timeout)|ReadTimeout|WriteTimeout|RemoteProtocolError|NameResolution|LocalEntryNotFound|"
+                 r"CAS service|reqwest|dns error|IncompleteRead|error sending request|(429|50[0234]) ", problem, re.I):
+        return OFFLINE
     if "GatedRepo" in problem:
         return "Its maker wants you to accept their terms on huggingface.co first, and Pier can't sign in there yet"
     if "RepositoryNotFound" in problem or "EntryNotFound" in problem:
         return "Hugging Face doesn't have this model any more"
-    if any(x in problem for x in ("ConnectError", "ConnectTimeout", "ReadTimeout", "ConnectionError", "RemoteProtocolError", "NameResolution")):
-        return "Lost the connection to Hugging Face. Download it again, it keeps the files it has"
     if "No space left" in problem:
         return "This Mac's disk is full"
     last = (problem.strip().splitlines() or [f"exit {code}"])[-1]
     return last.removeprefix("RuntimeError: ")
+
+
+def _halves(folders: list[Path]) -> set[Path]:
+    return {f for d in folders for f in d.glob("*.incomplete")}
+
+
+def _drop_halves(folders: list[Path], others: set[Path] | None = None) -> None:
+    """Half-written files, which the hub library never goes on with: all but `others`, or the ones
+    nobody has written to for a minute (another program may be getting the same model)."""
+    for f in _halves(folders) - (others or set()):
+        try:
+            if others is not None or time.time() - f.stat().st_mtime > 60:
+                f.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def _dir_bytes(path: Path) -> int:

@@ -277,7 +277,6 @@ struct UpdateButton: View {
                     updater.install(stopEngine: engine.stopForUpdate, resumeEngine: engine.resume)
                 }
                 .buttonStyle(.glassProminent).controlSize(.large)
-                .disabled(isDownloading)
             }
         }
     }
@@ -287,9 +286,8 @@ struct UpdateButton: View {
 
     private var note: String {
         if case .failed(let why) = updater.phase { return why }
-        if isDownloading { return "A model is still downloading to this Mac. Update when it's done." }
         let running = engine.status?.runtime.state == "ready"
         let others = engine.status?.partners.isEmpty == false ? " Update your other Macs too, they need the same version." : ""
-        return (running ? "This stops the running model." : "Pier restarts when it's done.") + others
+        return (running ? "This stops the running model." : isDownloading ? "Your download goes on after the restart." : "Pier restarts when it's done.") + others
     }
 }

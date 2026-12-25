@@ -1,50 +1,46 @@
-"""Downloads models in a process of its own, so it can be stopped at any moment:
-`python -m pierd.fetch '[["name/model", null, ["*.json", …]], …]'`
+"""Getting model files from Hugging Face from inside a shard process, with progress for pierd."""
 
-Prints how many bytes have arrived, twice a second. The files on disk can't tell: the hub library
-keeps up to hundreds of megabytes in memory before it writes them."""
-
-import json
-import os
 import sys
 import threading
-import time
+from pathlib import Path
 
-from huggingface_hub import snapshot_download
-from tqdm.auto import tqdm
+from huggingface_hub import HfApi, snapshot_download, try_to_load_from_cache
+from huggingface_hub.constants import HF_HUB_CACHE
 
-bars: list[tqdm] = []
-
-
-class Bar(tqdm):
-    """Counts and shows nothing."""
-
-    def __init__(self, *args, **kw):
-        kw.pop("name", None)
-        super().__init__(*args, **{**kw, "file": open(os.devnull, "w"), "disable": False})
-        if self.unit == "B":
-            bars.append(self)
-
-    def display(self, *_, **__):
-        return True
+META = ["*.json", "*.py", "tokenizer.model", "*.tiktoken", "tiktoken.model", "*.txt", "*.jsonl", "*.jinja"]
 
 
-def arrived() -> int:
-    # Each repo has two: bytes received, and bytes put together into files. Parts another model
-    # already has are never received, and the second one lags behind.
-    return int(sum(max(b.n for b in bars[i:i + 2]) for i in range(0, len(bars), 2)))
-
-
-def report():
-    while True:
+def on_disk(repo: str, files: dict[str, str]) -> int:
+    """Bytes of these weight files ({name: sha256}) already here, finished or not. Counted from
+    the files themselves: huggingface_hub's own progress bars report some bytes twice."""
+    blobs = Path(HF_HUB_CACHE) / ("models--" + repo.replace("/", "--")) / "blobs"
+    total = 0
+    for sha in files.values():
         try:
-            print(arrived(), flush=True)
-        except OSError:                      # Pier is gone, and nobody would see this finish
-            os._exit(1)
-        time.sleep(0.5)
+            total += (blobs / sha).stat().st_size
+        except OSError:
+            # What is really written: a partial file can be sparse, and an old one can linger.
+            total += max((p.stat().st_blocks * 512 for p in blobs.glob(f"{sha}*.incomplete")), default=0)
+    return total
 
 
-if __name__ == "__main__":
+def fetch(repo, who, files=None):
+    """Download the weight files this rank needs (all when None), reporting progress for pierd."""
+    if files and all(Path(try_to_load_from_cache(repo, f) or "/-").exists() for f in files):
+        return
+    infos = {f.rfilename: f for f in HfApi().model_info(repo, files_metadata=True).siblings
+             if f.rfilename.endswith(".safetensors")}
+    files = {f: infos[f].lfs.sha256 for f in (files or infos)}
+    total = sum(infos[f].size or 0 for f in files)
+    finished = threading.Event()
+
+    def report():
+        while True:
+            print(f"{who}: download {min(total, on_disk(repo, files))} of {total}", file=sys.stderr, flush=True)
+            if finished.wait(1):
+                return
     threading.Thread(target=report, daemon=True).start()
-    for name, revision, wanted in json.loads(sys.argv[1]):
-        snapshot_download(name, revision=revision, allow_patterns=wanted, tqdm_class=Bar)
+    try:
+        snapshot_download(repo, allow_patterns=sorted(files))
+    finally:
+        finished.set()
