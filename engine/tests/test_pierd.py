@@ -209,6 +209,23 @@ class TwoNodes(unittest.TestCase):
         data = r.read().decode()
         return r.status, data if body.get("stream") else json.loads(data)
 
+    def test_a_partner_that_has_just_started(self):
+        big = {"repo": "x/both", "fit": "too_big", "splittable": True, "qwen4": None, "path": "/p"}
+        self.shelf[self.a.port] = [big]
+        peers, self.a.peers = self.a.peers, lambda: []
+        self.a.pairing.keys = {"b": {"name": "Mac B"}}
+        with mock.patch.object(self.a.cluster, "start") as start:
+            threading.Timer(0.5, lambda: setattr(self.a, "peers", peers)).start()
+            self.assertEqual(self.ask(self.a, "POST", "/pier/load", repo="x/both")[0], 200)
+            self.assertEqual([p["id"] for p in start.call_args[0][1]], ["b"])
+            self.a.peers = lambda: []        # and one that never comes
+            with mock.patch.object(self.a, "wait_for_partners", lambda: []):
+                said = self.ask(self.a, "POST", "/pier/load", repo="x/both")[1]["error"]["message"]
+                self.assertEqual(said, "Too big for this Mac alone, and Mac B isn't answering. Open Pier there and try again")
+                said = self.ask(self.a, "POST", "/pier/load", repo="x/far")[1]["error"]["message"]
+                self.assertEqual(said, "This model isn't on this Mac, and Mac B isn't answering. Open Pier there and try again")
+            self.assertEqual(start.call_count, 1)
+
     def test_a_model_on_the_other_mac(self):
         # Each Mac's own list, by who is being asked: the link thread of B answers for B.
         real = self.b._link_op

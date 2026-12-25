@@ -43,6 +43,18 @@ class Node:
     def partners(self) -> list[dict]:
         return [p for p in self.peers() if p.get("reachable") and p["paired"]]
 
+    def wait_for_partners(self, seconds: float = 10) -> list[dict]:
+        """The same, but a paired Mac whose Pier has only just started gets a moment to show up."""
+        until = time.time() + seconds
+        while not (found := self.partners()) and self.pairing.keys and time.time() < until:
+            time.sleep(0.3)
+        return found
+
+    def _absent(self) -> str:
+        """The paired Macs that aren't there, for a message."""
+        names = [k.get("name") or "the other Mac" for k in self.pairing.keys.values()]
+        return f"{' and '.join(names)} {'is' if len(names) == 1 else 'are'}n't answering. Open Pier there and try again"
+
     def ask(self, peer: dict, op: str, timeout: float = 60, **more) -> dict:
         return self.link.call(peer, self.pairing.key(peer["id"]), {"op": op, **more}, timeout)
 
@@ -106,9 +118,11 @@ class Node:
             return next((m for m in self.models() if m["repo"] == repo), None)
         found = find()
         if not found:                        # it may be on a paired Mac that hasn't told us yet
-            for p in self.partners():
+            for p in (near := self.wait_for_partners()):
                 self._ask_models(p)
             found = find()
+            if not found and self.pairing.keys and not near:
+                raise LookupError(f"This model isn't on this Mac, and {self._absent()}")
         if not found:
             raise LookupError(f"{repo} isn't downloaded")
         before, self.asked = self.asked, found.get("on_id")
@@ -122,12 +136,17 @@ class Node:
             self.runtime.unload()
             self.ask(peer, "serve", repo=repo, spread=spread)
             self.discovery.refresh(peer)
-        elif found["qwen4"]:
+            return
+        together = spread or found["fit"] == "too_big" and (found["qwen4"] or found["splittable"])
+        partners = self.wait_for_partners() if together else self.partners()
+        if together and not partners and self.pairing.keys:
+            raise RuntimeError(f"Too big for this Mac alone, and {self._absent()}" if not spread else f"Can't split it: {self._absent()}")
+        if found["qwen4"]:
             self._free_memory()
-            self.cluster.start_qwen4(repo, found["qwen4"], self.partners(), spread)
-        elif spread or found["fit"] == "too_big" and found["splittable"] and self.partners():
+            self.cluster.start_qwen4(repo, found["qwen4"], partners, spread)
+        elif spread or together and partners:
             self._free_memory()
-            self.cluster.start(repo, self.partners())
+            self.cluster.start(repo, partners)
         elif found["fit"] == "too_big":
             raise ValueError("Too big for this Mac's memory")
         else:
@@ -183,7 +202,10 @@ class Node:
         elif op == "models":
             return {"models": [{k: v for k, v in m.items() if k != "path"} for m in models.list_local()]}
         elif op == "serve":
-            self.load(msg["repo"], bool(msg.get("spread")))
+            try:
+                self.load(msg["repo"], bool(msg.get("spread")))
+            except Exception as e:           # it is shown on the Mac that asked
+                raise RuntimeError(str(e).replace("this Mac", self.pairing.name)) from e
         elif op == "stop":
             self.cluster.stop()
             self.runtime.unload()
