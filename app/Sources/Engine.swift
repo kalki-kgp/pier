@@ -137,6 +137,8 @@ struct LocalModel: Codable, Equatable, Identifiable {
     let splittable: Bool
     /// The paired Mac it is on; nil for this one.
     let on: String?
+    /// Layers of it kept on this Mac, for a model on a paired one.
+    let keptBytes: Int64?
 }
 
 struct CatalogModel: Codable, Equatable, Identifiable {

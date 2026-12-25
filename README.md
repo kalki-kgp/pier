@@ -2,7 +2,7 @@
 
 Turns a Mac into a private, OpenAI-compatible LLM server running MLX models on Apple silicon, and shows every Mac running Pier on the network as a topology.
 
-- `engine/` – `pierd`, a Python daemon (MLX + mlx-lm). The HTTP API is on :52500.
+- `engine/` – `pierd`, a Python daemon (MLX + mlx-lm, pinned to the commit that adds Qwen4). The HTTP API is on :52500.
   - `/v1/chat/completions` and `/v1/models` – OpenAI-compatible, streaming, open to the network
   - `/pier/*` – control API for the app (status, models, download, load). State-changing calls only work from this Mac.
   - Bonjour `_pier._tcp` discovery through macOS's own `dns_sd`. Every path to a peer is tried on its own interface, and the best working one is used: Thunderbolt, USB-C cable, Ethernet, then Wi-Fi
@@ -33,14 +33,32 @@ cd engine && PIER_PORT=52501 PIER_NAME="Mac mini (test)" PIER_NODE_ID=fake0000te
 
 Stop only the test node: `lsof -ti tcp:52501 -sTCP:LISTEN | xargs kill`
 
-## Split mode (one model across Macs)
-Use it for a model that's too big for one Mac. The Macs take turns on every token, so a model that already fits on your fastest Mac runs faster there alone.
-
+## More than one Mac
 1. Open Pier on both Macs. A cable between them is best. A plain USB-C charging cable works (macOS makes a direct network over it, about 1 ms away); Wi-Fi works too, but is much less steady.
 2. Click **Pair** on the link between the Macs and check that both show the same 6-digit code.
-3. Choose a model and click **Split across 2 Macs**. Each Mac downloads only the files it needs.
+3. Choose a model and press play. The list has the models of both Macs, and Pier decides where to run it: on one Mac if it fits there, across both if it doesn't. A model that fits your fastest Mac is faster there alone.
 
-How it works:
+You can start, stop and use a model from either Mac. `/v1` on both reaches it.
+
+### Qwen4
+Qwen4 has its own engine (`pierd/qwen4`), on one Mac or two:
+- A small drafter (DFlash 2) guesses the next words and the model checks several at once. How many adapts to how good the guesses are.
+- Its n-gram table, about a third of the file, stays on the SSD.
+- Across two Macs they work in parallel: the helper runs the first layers on the next group of words while the main Mac checks the current one.
+- The Mac that has the model sends the helper its layers once, over the cable. They stay in `~/Library/Caches/Pier`; the model list shows their size and can delete them.
+- The next question in a conversation only reads what is new.
+
+Measured with a MacBook Air M5 (32 GB) and a MacBook Air M1 (16 GB) on a USB-C charging cable, in tokens per second:
+
+| Qwen4-35B-A3B | runs on | short answers (120 tokens) | one long answer (1,300 tokens) |
+|---|---|---|---|
+| 4-bit, needs 21 GB | the M5 alone | 59 | 39 |
+| 6-bit, needs 31 GB | both | 35 | 24 |
+
+Limits: a conversation can be 32,768 tokens long, and two Macs at most.
+
+### Other models
+These take turns on every token, so splitting makes room and not speed.
 - This Mac becomes rank 0 and runs the last layers. Paired Macs run `pierd.shard` as the later ranks, on the earlier layers.
 - Layers go to the fastest Mac first, as many as its free memory allows, and the others take the rest (`cluster.plan_split`).
 - Ranks talk over mx.distributed's ring backend, which only listens on 127.0.0.1. `link.py` carries it between Macs over TLS keyed by the pairing (pierd's port + 40), on the path discovery picked.

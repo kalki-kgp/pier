@@ -28,11 +28,10 @@ from mlx_lm.tokenizer_utils import load as load_tokenizer
 from ..chat import ChatHandler
 from ..fetch import META, fetch
 from ..runtime import Cancelled, Runtime
-from . import DRAFTERS, FIRST_LAYERS, is_qwen4
+from . import DRAFTERS, FIRST_LAYERS, is_qwen4, kept_at
 from .line import Drafter, Front, Helper, Sampler, Wire, Writer, help_out
 from .stage import DiskTable, Grams, build, pieces, read, text_args
 
-CACHE = Path.home() / "Library/Caches/Pier"
 MOST_WORDS = 32768  # prompt and answer together
 
 
@@ -75,8 +74,7 @@ class Shelf:
     """The layers this Mac was sent, on its disk: one file per piece, one folder per model version."""
 
     def __init__(self, repo: str, version: str):
-        name = re.sub(r"[^A-Za-z0-9._-]", "-", repo)
-        self.at = CACHE / name / re.sub(r"[^A-Za-z0-9._-]", "-", version)
+        self.at = kept_at(repo) / re.sub(r"[^A-Za-z0-9._-]", "-", version)
         if self.at.parent.exists():
             for old in self.at.parent.iterdir():
                 if old != self.at:

@@ -196,6 +196,7 @@ struct LocalRow: View {
         let needsCluster = model.fit == "too_big" && engine.fitsCluster(model.memoryBytes, splittable: model.splittable)
         let (fit, tint) = needsCluster ? ("Needs the cluster", Chrome.accent) : fitText(model.fit)
         let isLoaded = engine.status?.runtime.repo == model.repo
+        let kept = model.keptBytes ?? 0
         HStack(spacing: 12) {
             IconTile(symbol: "cube.fill", hue: isLoaded ? 4 : 5, size: 28)
             VStack(alignment: .leading, spacing: 2) {
@@ -208,6 +209,10 @@ struct LocalRow: View {
                     } else if model.fit != "fits" && !fit.isEmpty {
                         Text(verbatim: "·")
                         Text(verbatim: fit).foregroundStyle(tint ?? Chrome.secondaryText)
+                    }
+                    if kept > 0 {
+                        Text(verbatim: "·")
+                        Text(verbatim: "\(Fmt.size(kept)) of it on this Mac")
                     }
                 }
                 .font(.system(size: 11).monospacedDigit())
@@ -222,12 +227,14 @@ struct LocalRow: View {
                     engine.start()
                     close()
                 }
-                if model.on == nil {
+                if model.on == nil || kept > 0 {
                     ChromeCircleButton(symbol: "trash", help: "Delete from this Mac") { confirmDelete = true }
                         .popover(isPresented: $confirmDelete, arrowEdge: .bottom) {
                             PopoverMenu {
-                                PopoverSectionHeader("Frees \(Fmt.size(model.diskBytes))")
-                                PopoverItem("Delete \(Fmt.modelName(model.repo))") { engine.delete(model.repo) }
+                                PopoverSectionHeader("Frees \(Fmt.size(model.on == nil ? model.diskBytes : kept))")
+                                PopoverItem(model.on == nil ? "Delete \(Fmt.modelName(model.repo))" : "Delete this Mac's part") {
+                                    engine.delete(model.repo)
+                                }
                             }
                         }
                 }

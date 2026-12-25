@@ -7,8 +7,21 @@ work in parallel (line.py). This file only decides who does what, so pierd can i
 
 import json
 import math
+import re
 import struct
 from pathlib import Path
+
+CACHE = Path.home() / "Library/Caches/Pier"  # layers a helper was sent
+
+
+def kept_at(repo: str) -> Path:
+    """Where this Mac keeps the layers of a model that is on another Mac."""
+    return CACHE / re.sub(r"[^A-Za-z0-9._-]", "-", repo)
+
+
+def kept_bytes(repo: str) -> int:
+    return sum(f.stat().st_size for f in kept_at(repo).glob("*/*.safetensors"))
+
 
 # The drafter made for each size of the family, by (hidden size, layers): repo and revision.
 # Other sizes run without one.

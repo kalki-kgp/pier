@@ -10,7 +10,7 @@ import time
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import hardware, models, net
+from . import hardware, models, net, qwen4
 from .chat import ChatHandler
 from .cluster import SHARD_HTTP, Cluster
 from .link import Link
@@ -59,7 +59,7 @@ class Node:
             for m in theirs:
                 if m["repo"] not in have:
                     have.add(m["repo"])
-                    out.append({**m, "on": p["info"]["name"], "on_id": p["id"]})
+                    out.append({**m, "on": p["info"]["name"], "on_id": p["id"], "kept_bytes": qwen4.kept_bytes(m["repo"])})
         return out
 
     def _ask_models(self, peer: dict):
@@ -359,8 +359,9 @@ def make_handler(node: Node):
                     models.downloads.cancel(repo)
                     models.dismiss_failed(repo)
                 elif path == "/pier/models/delete":
-                    if node.runtime.repo == repo:
-                        return self._error(409, "Unload it first")
+                    rt = node.status()["runtime"]
+                    if rt["repo"] == repo and rt["state"] in ("ready", "loading"):
+                        return self._error(409, "Stop it first")
                     models.delete(repo)
                 else:
                     return self._error(404, f"No route {path}")
@@ -422,7 +423,7 @@ def make_handler(node: Node):
                         self.wfile.write(line)
                         if line.startswith(b"data:"):
                             self.wfile.flush()
-                            whole = whole or b"[DONE]" in line
+                            whole = whole or b"[DONE]" in line or line.startswith(b'data: {"error"')  # it says why itself
                         if HAS_TEXT.search(line):
                             chunks, last = chunks + 1, time.time()
                             first = first or last

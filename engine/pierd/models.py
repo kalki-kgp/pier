@@ -209,9 +209,9 @@ def _complete(snapshot: Path, names: set[str]) -> bool:
 
 
 def delete(repo: str) -> None:
-    d = _repo_dir(repo)
-    if d.exists():
-        shutil.rmtree(d)
+    for d in (_repo_dir(repo), qwen4.kept_at(repo)):
+        if d.exists():
+            shutil.rmtree(d)
 
 
 class Downloads:

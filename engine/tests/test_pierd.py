@@ -224,8 +224,18 @@ class TwoNodes(unittest.TestCase):
         status = self.ask(self.a, "GET", "/pier/status")[1]
         self.assertEqual((status["runtime"]["state"], status["runtime"]["repo"], status["runtime"]["last_tps"], status["server"]["on"]),
                          ("ready", "x/big", 12.5, "Mac B"))
-        shown = [(m["repo"], m.get("on")) for m in self.ask(self.a, "GET", "/pier/models/local")[1]]
-        self.assertEqual(shown, [("x/big", "Mac B")])
+        cache = Path(tempfile.mkdtemp())
+        with mock.patch("pierd.qwen4.CACHE", cache):   # layers of it that this Mac was sent
+            (cache / "x-big" / "v1").mkdir(parents=True)
+            (cache / "x-big" / "v1" / "layer.safetensors").write_bytes(b"12345")
+            shown = [(m["repo"], m.get("on"), m.get("kept_bytes")) for m in self.ask(self.a, "GET", "/pier/models/local")[1]]
+            self.assertEqual(shown, [("x/big", "Mac B", 5)])
+            self.assertEqual(self.ask(self.a, "POST", "/pier/models/delete", repo="x/big")[0], 409)  # it is running
+            self.a.asked, before = None, self.b.runtime.state
+            self.b.runtime.state = "idle"
+            self.assertEqual(self.ask(self.a, "POST", "/pier/models/delete", repo="x/big")[0], 200)
+            self.b.runtime.state = before
+            self.assertFalse((cache / "x-big").exists())
         self.assertEqual(self.ask(self.a, "GET", "/v1/models")[1]["data"][0]["id"], "x/big")
         say = {"messages": [{"role": "user", "content": "hi"}]}
         self.assertEqual(self.ask(self.a, "POST", "/v1/chat/completions", **say)[1]["choices"][0]["message"]["content"], "Hello from B")
@@ -249,6 +259,23 @@ class TwoNodes(unittest.TestCase):
             got = self.ask(self.a, "POST", "/v1/chat/completions", stream=True, messages=[{"role": "user", "content": "hi"}])[1]
         self.assertIn("Once", got)
         self.assertIn('"error": {"message": "Lost the connection', got)
+        self.assertEqual(got.count('"error"'), 1)
+
+    def test_one_error_line_through_two_macs(self):
+        srv = socket.create_server(("127.0.0.1", 0))
+
+        def half():
+            c, _ = srv.accept()
+            c.recv(65536)
+            c.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {"choices": [{"delta": {"content": "Once"}}]}\n\n'
+                      b'data: {"error": {"message": "It ran out of memory", "type": "server_error"}}\n\n')
+            c.close()
+        threading.Thread(target=half, daemon=True).start()
+        self.a.cluster.role = "coordinator"
+        self.a.cluster.shard = mock.Mock(state="ready", repo="x/y", error="something else", split=[1, 1], rank=0)
+        with mock.patch("pierd.server.SHARD_HTTP", srv.getsockname()[1] - self.a.port):
+            got = self.ask(self.a, "POST", "/v1/chat/completions", stream=True, messages=[{"role": "user", "content": "hi"}])[1]
+        self.assertEqual((got.count('"error"'), "ran out of memory" in got), (1, True))
 
 
 class Paths(unittest.TestCase):
