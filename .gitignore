@@ -4,3 +4,4 @@ __pycache__/
 app/Pier.app/
 .DS_Store
 dist/
+.wrangler/

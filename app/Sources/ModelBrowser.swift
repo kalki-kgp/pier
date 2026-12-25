@@ -243,7 +243,7 @@ struct LocalRow: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        let needsCluster = model.fit == "too_big" && engine.fitsCluster(model.memoryBytes, splittable: model.splittable)
+        let needsCluster = model.fit == "too_big" && engine.fitsCluster(model)
         let (fit, tint) = needsCluster ? ("Needs your Macs together", Chrome.accent) : fitText(model.fit)
         let isLoaded = engine.status?.runtime.repo == model.repo
         let kept = model.keptBytes ?? 0

@@ -28,6 +28,7 @@ def kept_bytes(repo: str) -> int:
 DRAFTERS = {(2048, 40): ("incoai/Qwen4-35B-A3B-DFlash2", "c5a9152602aa9af9165e518f1df3aa09688217fe")}
 DRAFTER_BYTES = int(0.5e9)  # in memory, at 4 bits
 ROOM = int(1.5e9)           # for the conversation and working memory, on each Mac
+MACS = 2                    # how many can work at once
 FIRST_LAYERS = 2            # the n-gram layer is among these, and the main Mac feeds it
 
 

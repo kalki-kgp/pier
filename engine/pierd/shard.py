@@ -50,9 +50,10 @@ def sharded_load(repo, pipeline_group=None, tensor_group=None, return_config=Fal
     model, _ = load_model(model_path, lazy=True, strict=False)
     model.model.pipeline(group, split=split)
     mx.eval(model.parameters())
+    mx.eval(mx.distributed.all_sum(mx.array(1.0), stream=mx.cpu))  # everyone loaded
+    # pierd reads this line as "ready", so it comes after the wait
     print(f"rank {group.rank()}: layers {start}-{end - 1}, "
           f"{mx.get_active_memory() / 1e9:.2f} GB", file=sys.stderr, flush=True)
-    mx.eval(mx.distributed.all_sum(mx.array(1.0), stream=mx.cpu))  # everyone loaded
     return (model, tokenizer, config) if return_config else (model, tokenizer)
 
 

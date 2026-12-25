@@ -147,9 +147,9 @@ def fit(size_bytes: int | None, budget: int) -> str:
     return "too_big"
 
 
-def place(memory: int | None, can_split: bool, macs: list[dict]) -> dict:
+def place(memory: int | None, can_split: bool, macs: list[dict], most: int | None = None) -> dict:
     """Where a model would run. `macs` are {id, name, budget, speed}, this Mac first. `fit` is
-    'together' when it takes several; `on` names the Mac when it isn't this one; `best` is the id
+    'together' when it takes several, `most` at the most; `on` names the Mac when it isn't this one; `best` is the id
     of the Mac to download it to."""
     fits = [fit(memory, m["budget"]) for m in macs]
     for verdict in ("unknown", "fits", "tight"):
@@ -157,8 +157,9 @@ def place(memory: int | None, can_split: bool, macs: list[dict]) -> dict:
         if good:
             best = max(good, key=lambda m: (m["speed"], m["budget"]))
             return {"fit": verdict, "on": None if macs[0] in good else best["name"], "best": best["id"]}
-    if can_split and len(macs) > 1 and fit(memory, sum(m["budget"] for m in macs)) == "fits":
-        return {"fit": "together", "on": None, "best": max(macs, key=lambda m: m["budget"])["id"]}
+    team = macs[:1] + sorted(macs[1:], key=lambda m: -m["budget"])[:most and most - 1]
+    if can_split and len(team) > 1 and fit(memory, sum(m["budget"] for m in team)) == "fits":
+        return {"fit": "together", "on": None, "best": max(team, key=lambda m: m["budget"])["id"]}
     return {"fit": "too_big", "on": None, "best": macs[0]["id"]}
 
 
@@ -199,9 +200,10 @@ def search(query: str, macs: list[dict], limit: int = 60) -> list[dict]:
                 _size_cache[m.id] = size
             rows.append({"repo": m.id, "size_bytes": size, "downloads": m.downloads or 0, "likes": m.likes or 0,
                          "gated": bool(m.gated), "splittable": splittable(config["model_type"]),
+                         "most_macs": qwen4.MACS if qwen4.is_qwen4(config) else None,
                          "memory_bytes": qwen4.guess_memory(size, config) if size and qwen4.is_qwen4(config) else size})
         _search_cache[key] = (time.time(), rows)
-    rows = [{**r, **place(r["memory_bytes"], r["splittable"], macs)} for r in rows]
+    rows = [{**r, **place(r["memory_bytes"], r["splittable"], macs, r["most_macs"])} for r in rows]
     return rows if query.strip() else [r for r in rows if r["fit"] in ("fits", "tight", "together") and not r["gated"]]
 
 
@@ -255,6 +257,7 @@ def list_local() -> list[dict]:
         memory = qwen4.memory_bytes(need) if need else size
         out.append({"repo": repo.repo_id, "size_bytes": size, "disk_bytes": repo.size_on_disk,
                     "memory_bytes": memory, "splittable": splittable(config.get("model_type")), "qwen4": need,
+                    "most_macs": qwen4.MACS if need else None,
                     "fit": fit(memory, budget), "path": str(rev.snapshot_path), "thinks": thinks(rev.snapshot_path),
                     "drafter": helper and helper[0]})
     return sorted(out, key=lambda m: m["repo"].lower())

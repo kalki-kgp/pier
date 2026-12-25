@@ -129,8 +129,13 @@ struct Status: Codable, Equatable {
     /// The Macs a model can be split with.
     var partners: [Peer] { peers.filter { $0.reachable != false && $0.paired } }
 
-    /// Model memory across this Mac and its paired Macs.
-    var clusterBudget: Int64 { node.gpuBudgetBytes + partners.reduce(0) { $0 + $1.info.gpuBudgetBytes } }
+    /// Model memory across this Mac and its paired ones, or the best `most` of them. `owner` has the model, so it takes part.
+    func clusterBudget(most: Int?, owner: String?) -> Int64 { Self.budget(node, partners, most: most, owner: owner) }
+
+    static func budget(_ node: NodeInfo, _ partners: [Peer], most: Int?, owner: String?) -> Int64 {
+        let others = partners.sorted { ($0.id == owner ? 1 : 0, $0.info.gpuBudgetBytes) > ($1.id == owner ? 1 : 0, $1.info.gpuBudgetBytes) }
+        return others.prefix((most ?? .max) - 1).reduce(node.gpuBudgetBytes) { $0 + $1.info.gpuBudgetBytes }
+    }
     var hasPeers: Bool { !partners.isEmpty }
 }
 
@@ -143,6 +148,8 @@ struct LocalModel: Codable, Equatable, Identifiable {
     let memoryBytes: Int64
     let fit: String
     let splittable: Bool
+    /// How many Macs can share it; nil when any number can.
+    let mostMacs: Int?
     /// The paired Mac it is on; nil for this one.
     let on: String?
     let onId: String?
@@ -389,10 +396,10 @@ final class Engine: ObservableObject {
         return macs.map { mac in (mac.map { "On \($0)" } ?? "On this Mac", local.filter { $0.on == mac }) }
     }
 
-    /// Whether a model that needs this much memory fits once split across every Mac that answers.
-    func fitsCluster(_ bytes: Int64?, splittable: Bool) -> Bool {
-        guard splittable, let bytes, let status, status.hasPeers else { return false }
-        return Double(bytes) * 1.15 <= Double(status.clusterBudget)
+    /// Whether a model that is too big for one Mac fits once split across those that answer.
+    func fitsCluster(_ model: LocalModel) -> Bool {
+        guard model.splittable, let status, status.hasPeers else { return false }
+        return Double(model.memoryBytes) * 1.15 <= Double(status.clusterBudget(most: model.mostMacs, owner: model.onId))
     }
 
     func select(_ repo: String) {

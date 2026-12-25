@@ -13,8 +13,10 @@ done
 
 # A relocatable CPython (python-build-standalone, as uv installs it).
 uv python install 3.13 >/dev/null
-PY_HOME=$(dirname "$(dirname "$(uv python find 3.13)")")
+# Its real folder: uv may answer with a link, and what is removed below must be our copy's.
+PY_HOME=$(dirname "$(dirname "$(realpath "$(uv python find 3.13)")")")
 cp -R "$PY_HOME" "$RES/python"
+[ ! -L "$RES/python" ] || { echo "$RES/python is a link, not a copy" >&2; exit 1; }
 rm -rf "$RES/python/lib/python3.13/test" "$RES/python/lib/python3.13/idlelib" \
        "$RES/python/lib/python3.13/tkinter" "$RES/python/lib/python3.13/turtledemo" "$RES/python/share"
 PY="$RES/python/bin/python3.13"

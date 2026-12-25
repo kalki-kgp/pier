@@ -309,6 +309,47 @@ class TwoNodes(unittest.TestCase):
             got = self.ask(self.a, "POST", "/v1/chat/completions", stream=True, messages=[{"role": "user", "content": "hi"}])[1]
         self.assertEqual((got.count('"error"'), "ran out of memory" in got), (1, True))
 
+    def test_a_shard_that_closes_without_a_word(self):
+        srv = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(srv.close)
+
+        def gone():
+            for _ in range(2):
+                c, _ = srv.accept()
+                c.recv(65536)
+                c.close()
+        threading.Thread(target=gone, daemon=True).start()
+        self.a.cluster.role = "coordinator"
+        self.a.cluster.shard = mock.Mock(state="ready", repo="x/y", error="Lost the connection to the other Mac", split=[1, 1], rank=0)
+        with mock.patch("pierd.server.SHARD_HTTP", srv.getsockname()[1] - self.a.port):
+            for stream in (False, True):
+                code, got = self.ask(self.a, "POST", "/v1/chat/completions", stream=stream, messages=[{"role": "user", "content": "hi"}])
+                self.assertEqual((code, "Lost the connection" in str(got)), (502, True), stream)
+
+    def test_waits_for_every_mac_only_after_a_start(self):
+        one = self.a.peers()
+        self.a.pairing.keys = {"b": {"name": "Mac B"}, "c": {"name": "Mac C"}}
+        with mock.patch("pierd.server.STARTED", time.time() - 60):
+            t = time.time()
+            self.assertEqual(len(self.a.wait_for_partners(2)), 1)   # C is off, and that costs no time
+            self.assertLess(time.time() - t, 0.3)
+        with mock.patch("pierd.server.STARTED", time.time()):
+            threading.Timer(0.5, lambda: setattr(self.a, "peers", lambda: one + [{**one[0], "id": "c"}])).start()
+            self.assertEqual(len(self.a.wait_for_partners(5)), 2)
+
+    def test_qwen4_takes_a_helper_with_room(self):
+        def mac(id, link, gb):
+            return {"id": id, "link": link, "info": {"chip": "Apple M1", "free_budget_bytes": gb * GB, "gpu_budget_bytes": gb * GB}}
+        need = {"layers": 40, "layer_bytes": 0.76 * GB, "embed_bytes": 0.5 * GB, "head_bytes": 0.5 * GB}
+        small, roomy, far = mac("s", "usb", 6), mac("r", "usb", 24), mac("f", "wifi", 24)
+        with mock.patch.multiple("pierd.cluster.hardware", free_budget_bytes=lambda: 12 * GB, gpu_budget_bytes=lambda: 12 * GB), \
+                mock.patch("pierd.cluster.qwen4.memory_bytes", lambda n: 31 * GB), mock.patch.object(self.a.cluster, "_enlist") as go:
+            for peers, chosen in (([small, roomy], "r"), ([small, far], "f"), ([far, roomy, small], "r")):
+                self.a.cluster.start_qwen4("x/q", need, peers)
+                self.assertEqual([p["id"] for p in go.call_args[0][1]], [chosen])
+            with self.assertRaisesRegex(RuntimeError, "Too big"):
+                self.a.cluster.start_qwen4("x/q", need, [small, small])
+
 
 class Catalog(unittest.TestCase):
     small = {"id": "a", "name": "Small", "budget": 12e9, "speed": 68}
@@ -326,6 +367,10 @@ class Catalog(unittest.TestCase):
         self.assertEqual(go(40), ("too_big", None, "a"))
         self.assertEqual(go(20, macs=(self.small,)), ("too_big", None, "a"))
         self.assertEqual(go(None)[0], "unknown")
+        three = [self.small, {**self.small, "id": "c"}, {**self.small, "id": "d"}]
+        self.assertEqual(models.place(31e9, True, three)["fit"], "together")
+        self.assertEqual(models.place(31e9, True, three, most=2)["fit"], "too_big")   # Qwen4 uses two of them
+        self.assertEqual(models.place(31e9, True, [*three, self.big], most=2), {"fit": "together", "on": None, "best": "b"})
 
     def test_only_real_names(self):
         """A name becomes part of a path that delete() removes."""
@@ -366,7 +411,7 @@ class Catalog(unittest.TestCase):
             self.assertEqual(kept(), [])
 
     def test_popular_shows_only_what_runs_here(self):
-        rows = [{"repo": n, "memory_bytes": gb * 1e9, "splittable": False, "gated": g} for n, gb, g in (("a", 5, False), ("b", 90, False), ("c", 5, True))]
+        rows = [{"repo": n, "memory_bytes": gb * 1e9, "splittable": False, "gated": g, "most_macs": None} for n, gb, g in (("a", 5, False), ("b", 90, False), ("c", 5, True))]
         with mock.patch.object(models, "_search_cache", {"|60": (time.time(), rows), "x|60": (time.time(), rows)}):
             self.assertEqual([r["repo"] for r in models.search("", [self.small])], ["a"])
             self.assertEqual([r["repo"] for r in models.search("x", [self.small])], ["a", "b", "c"])
