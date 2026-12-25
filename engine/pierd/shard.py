@@ -17,7 +17,8 @@ import mlx.core as mx
 from mlx_lm import server
 from mlx_lm.utils import _download, load_model, load_tokenizer
 
-META = ["*.json", "*.py", "tokenizer.model", "*.tiktoken", "tiktoken.model", "*.txt", "*.jsonl", "*.jinja"]
+from pierd import hardware
+from pierd.fetch import META, fetch
 
 
 def sharded_load(repo, pipeline_group=None, tensor_group=None, return_config=False, *,
@@ -40,11 +41,11 @@ def sharded_load(repo, pipeline_group=None, tensor_group=None, return_config=Fal
             m = re.search(r"(?:^|\.)layers\.(\d+)\.", key)
             if m is None or start <= int(m.group(1)) < end:
                 files.add(f)
-        _download(repo, allow_patterns=sorted(files))
+        fetch(repo, f"rank {group.rank()}", files)
     else:
-        _download(repo, allow_patterns=["*.safetensors"])
+        fetch(repo, f"rank {group.rank()}")
 
-    tokenizer = load_tokenizer(model_path, tokenizer_config or {"trust_remote_code": True},
+    tokenizer = load_tokenizer(model_path, tokenizer_config or {"trust_remote_code": False},
                                eos_token_ids=config.get("eos_token_id", None))
     model, _ = load_model(model_path, lazy=True, strict=False)
     model.model.pipeline(group, split=split)
@@ -59,6 +60,7 @@ def main():
     group = mx.distributed.init(backend="ring", strict=True)
     print(f"rank {group.rank()} of {group.size()} connected", file=sys.stderr, flush=True)
     server.sharded_load = sharded_load
+    hardware.limit_spare_memory()
     sys.argv = ["mlx_lm.server", "--model", os.environ["PIER_REPO"], "--pipeline",
                 "--host", "127.0.0.1", "--port", os.environ.get("PIER_SHARD_PORT", "52510")]
     server.main()

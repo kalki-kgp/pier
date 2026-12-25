@@ -1,0 +1,29 @@
+[  1.4s] engine up
+[  1.4s] starting 0/0 MB, left None, says None
+[  6.5s] downloading 0/351 MB, left None, says None
+[  8.9s] CUT at downloading 16/351 MB, left None, says None
+[ 11.6s] downloading 16/351 MB, left None, says 'Waiting for the internet'
+[ 16.6s] downloading 16/351 MB, left None, says 'Waiting for the internet'
+[ 21.7s] downloading 16/351 MB, left None, says 'Waiting for the internet'
+[ 24.0s] back; it said downloading 16/351 MB, left None, says 'Waiting for the internet'
+[ 26.7s] downloading 16/351 MB, left None, says 'Waiting for the internet'
+[ 31.8s] downloading 16/351 MB, left None, says 'Waiting for the internet'
+[ 36.8s] downloading 16/351 MB, left None, says 'Waiting for the internet'
+[ 41.8s] downloading 20/351 MB, left None, says None
+[ 46.9s] downloading 28/351 MB, left 407, says None
+[ 51.9s] downloading 39/351 MB, left 284, says None
+[ 55.0s] QUIT at downloading 42/351 MB, left 263, says None
+[ 56.5s] hidden downloads left: []
+[ 57.8s] restarted: starting 0/0 MB, left None, says None
+[ 58.2s] starting 0/0 MB, left None, says None
+[ 63.2s] downloading 16/351 MB, left None, says None
+[ 68.2s] downloading 16/351 MB, left None, says None
+[ 73.3s] downloading 16/351 MB, left 52838, says None
+[ 78.4s] downloading 21/351 MB, left 1232, says None
+[ 83.4s] downloading 23/351 MB, left 965, says None
+[ 88.5s] downloading 25/351 MB, left 917, says None
+[ 93.5s] downloading 29/351 MB, left 778, says None
+[ 98.5s] downloading 36/351 MB, left 502, says None
+[103.5s] downloading 47/351 MB, left 311, says None
+[108.6s] downloading 53/351 MB, left 273, says None
+[112.3s] files: ['.locks', 'CACHEDIR.TAG', 'blobs', 'models--mlx-community--Qwen3-0.6B-4bit'] leftover halves: ['SCRATCH/cuthub/models--mlx-community--Qwen3-0.6B-4bit/blobs/392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2.5082e160.incomplete', 'SCRATCH/cuthub/models--mlx-community--Qwen3-0.6B-4bit/blobs/392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2.e66709d9.incomplete']

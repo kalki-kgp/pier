@@ -1,0 +1,11 @@
+mlx-community/Qwen3-1.7B-4bit: ready in 2 s
+[  0s] start: holds 1.30 GB
+[ 19s] 1 requests, 1 right, holds 1.56 GB, 34 tok/s
+[ 42s] 3 requests, 3 right, holds 1.34 GB, 34 tok/s
+[ 56s] 5 requests, 5 right, holds 1.30 GB, 42 tok/s
+[ 79s] 8 requests, 8 right, holds 1.30 GB, 39 tok/s
+[101s] 9 requests, 9 right, holds 1.56 GB, 36 tok/s
+[121s] 10 requests, 10 right, holds 1.51 GB, 36 tok/s
+[138s] 11 requests, 11 right, holds 1.32 GB, 35 tok/s
+[156s] 15 requests, 15 right, holds 1.30 GB, 42 tok/s
+DONE 15 requests, 15 found the number, holds 1.30 GB (most seen 1.56), speed first quarter 35, last quarter 44 tok/s

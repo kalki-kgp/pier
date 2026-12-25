@@ -1,0 +1,84 @@
+{"ok": true}
+[    0s]   0.0/0.0 GB, Pier says None s left
+[   20s]   1.4/33.0 GB, Pier says 1697 s left
+[   41s]   1.9/33.0 GB, Pier says 1282 s left
+[   61s]   2.4/33.0 GB, Pier says 1265 s left
+[   82s]   2.9/33.0 GB, Pier says 1226 s left
+[  102s]   3.4/33.0 GB, Pier says 1205 s left
+[  122s]   3.9/33.0 GB, Pier says 1197 s left
+[  143s]   4.4/33.0 GB, Pier says 1201 s left
+[  163s]   4.9/33.0 GB, Pier says 1222 s left
+[  184s]   5.3/33.0 GB, Pier says 1292 s left
+[  204s]   5.6/33.0 GB, Pier says 1755 s left
+[  224s]   5.8/33.0 GB, Pier says 1730 s left
+[  245s]   6.1/33.0 GB, Pier says 1775 s left
+[  265s]   6.5/33.0 GB, Pier says 1592 s left
+[  286s]   6.7/33.0 GB, Pier says 3922 s left
+[  306s]   7.1/33.0 GB, Pier says 1370 s left
+[  327s]   7.6/33.0 GB, Pier says 1139 s left
+[  347s]   8.0/33.0 GB, Pier says 1107 s left
+[  368s]   8.5/33.0 GB, Pier says 1047 s left
+[  388s]   9.0/33.0 GB, Pier says 1072 s left
+[  408s]   9.3/33.0 GB, Pier says 1306 s left
+[  429s]   9.7/33.0 GB, Pier says 1343 s left
+[  449s]  10.2/33.0 GB, Pier says 949 s left
+[  470s]  10.7/33.0 GB, Pier says 917 s left
+[  490s]  11.2/33.0 GB, Pier says 914 s left
+[  523s]  11.8/33.0 GB, Pier says None s left
+[  541s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  551s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  561s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  571s]  12.6/33.0 GB, Pier says 1098 s left
+[  592s]  13.0/33.0 GB, Pier says 1032 s left
+[  612s]  13.4/33.0 GB, Pier says 1016 s left
+[  632s]  13.8/33.0 GB, Pier says 848 s left
+[  653s]  14.3/33.0 GB, Pier says 758 s left
+[  673s]  14.8/33.0 GB, Pier says 742 s left
+[  693s]  15.3/33.0 GB, Pier says 729 s left
+[  714s]  15.7/33.0 GB, Pier says 775 s left
+[  732s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  742s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  752s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  763s]  16.8/33.0 GB, Pier says 771 s left
+[  783s]  17.2/33.0 GB, Pier says 934 s left
+[  803s]  17.6/33.0 GB, Pier says 1036 s left
+[  824s]  18.0/33.0 GB, Pier says 687 s left
+[  844s]  18.5/33.0 GB, Pier says 679 s left
+[  864s]  19.0/33.0 GB, Pier says 577 s left
+[  885s]  19.5/33.0 GB, Pier says 563 s left
+[  905s]  20.0/33.0 GB, Pier says 543 s left
+[  925s]  20.4/33.0 GB, Pier says 502 s left
+[  945s]  20.9/33.0 GB, Pier says 498 s left
+[  966s]  21.3/33.0 GB, Pier says 640 s left
+[  986s]  21.5/33.0 GB, Pier says 734 s left
+[ 1006s]  21.9/33.0 GB, Pier says 716 s left
+[ 1027s]  22.0/33.0 GB, Pier says 1261 s left
+[ 1047s]  22.2/33.0 GB, Pier says 1311 s left
+[ 1067s]  22.6/33.0 GB, Pier says 677 s left
+[ 1088s]  22.9/33.0 GB, Pier says 658 s left
+[ 1108s]  23.3/33.0 GB, Pier says 457 s left
+[ 1128s]  23.4/33.0 GB, Pier says 871 s left
+[ 1149s]  23.8/33.0 GB, Pier says 682 s left
+[ 1169s]  24.2/33.0 GB, Pier says 416 s left
+[ 1189s]  24.7/33.0 GB, Pier says 391 s left
+[ 1210s]  25.0/33.0 GB, Pier says 435 s left
+[ 1230s]  25.5/33.0 GB, Pier says 346 s left
+[ 1250s]  25.9/33.0 GB, Pier says 301 s left
+[ 1271s]  26.5/33.0 GB, Pier says 266 s left
+[ 1291s]  27.0/33.0 GB, Pier says 246 s left
+[ 1311s]  27.4/33.0 GB, Pier says 243 s left
+[ 1332s]  27.7/33.0 GB, Pier says 307 s left
+[ 1352s]  28.1/33.0 GB, Pier says 406 s left
+[ 1373s]  28.5/33.0 GB, Pier says 211 s left
+[ 1393s]  28.9/33.0 GB, Pier says 199 s left
+[ 1413s]  29.4/33.0 GB, Pier says 161 s left
+[ 1434s]  29.9/33.0 GB, Pier says 140 s left
+[ 1454s]  30.2/33.0 GB, Pier says 139 s left
+[ 1474s]  30.6/33.0 GB, Pier says 124 s left
+[ 1494s]  31.1/33.0 GB, Pier says 87 s left
+[ 1515s]  31.4/33.0 GB, Pier says 80 s left
+[ 1535s]  31.9/33.0 GB, Pier says 55 s left
+[ 1555s]  32.2/33.0 GB, Pier says 35 s left
+[ 1576s]  32.5/33.0 GB, Pier says 35 s left
+[ 1596s]  32.5/33.0 GB, Pier says 335 s left
+[ 1663s] no longer listed, so finished or stopped

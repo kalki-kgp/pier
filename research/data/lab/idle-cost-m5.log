@@ -1,0 +1,9 @@
+Apple M5 layers 8-39, 2 words a pass
+  gap  0 ms       :  28.8 ms a pass
+  gap  5 ms empty :  28.8 ms a pass
+  gap 15 ms empty :  35.8 ms a pass
+  gap 30 ms empty :  38.6 ms a pass
+  gap  5 ms filled:  28.8 ms a pass
+  gap 15 ms filled:  28.8 ms a pass
+  gap 30 ms filled:  28.8 ms a pass
+  gap  0 ms       :  28.8 ms a pass

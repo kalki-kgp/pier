@@ -291,21 +291,25 @@ struct PopoverMenu<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(6)
-            .frame(minWidth: 190, maxWidth: 320, alignment: .leading)
+            .frame(minWidth: 190, maxWidth: 440, alignment: .leading)
     }
 }
 
 struct PopoverItem: View {
     let title: String
     var isChecked: Bool?
+    var detail: String?
+    var isEnabled = true
     let action: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var isHovering = false
 
-    init(_ title: String, isChecked: Bool? = nil, action: @escaping () -> Void) {
+    init(_ title: String, isChecked: Bool? = nil, detail: String? = nil, isEnabled: Bool = true, action: @escaping () -> Void) {
         self.title = title
         self.isChecked = isChecked
+        self.detail = detail
+        self.isEnabled = isEnabled
         self.action = action
     }
 
@@ -323,8 +327,11 @@ struct PopoverItem: View {
                 }
                 Text(verbatim: title).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 16)
+                if let detail {
+                    Text(verbatim: detail).font(.system(size: 11).monospacedDigit()).foregroundStyle(Chrome.secondaryText)
+                }
             }
-            .foregroundStyle(Chrome.primaryText)
+            .foregroundStyle(Chrome.primaryText.opacity(isEnabled ? 1 : 0.45))
             .padding(.horizontal, 8)
             .frame(height: 26)
             .background {
@@ -334,7 +341,8 @@ struct PopoverItem: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering in withAnimation(Chrome.hover) { isHovering = hovering } }
+        .disabled(!isEnabled)
+        .onHover { hovering in withAnimation(Chrome.hover) { isHovering = hovering && isEnabled } }
     }
 }
 

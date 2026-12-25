@@ -1,0 +1,8 @@
+[  1.0s] engine up
+[  1.1s] starting 0/0 MB, left None, says None
+[ 21.1s] downloading 16/351 MB, left 392, says None
+[ 24.5s] CUT at downloading 29/351 MB, left 299, says None
+[ 39.6s] back; it said downloading 30/351 MB, left 388, says None
+[ 41.2s] downloading 30/351 MB, left 396, says 'Waiting for the internet'
+[ 46.3s] RESUMED downloading 36/351 MB, left 347, says None
+[ 46.3s] files: ['.locks', 'CACHEDIR.TAG', 'blobs', 'models--mlx-community--Qwen3-0.6B-4bit'] leftover halves: ['SCRATCH/cuthub/models--mlx-community--Qwen3-0.6B-4bit/blobs/392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2.0b2db74d.incomplete']

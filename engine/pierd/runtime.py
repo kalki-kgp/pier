@@ -12,6 +12,7 @@ from mlx_lm import load, stream_generate
 from mlx_lm.sample_utils import make_logits_processors, make_sampler
 
 from . import hardware
+from .chat import Speech
 
 
 class Cancelled(Exception):
@@ -97,6 +98,7 @@ class Runtime:
         self._unload()
         self.state = "loading"
         budget = hardware.gpu_budget_bytes()
+        hardware.limit_spare_memory()
         model, tokenizer = load(repo)
         weights = sum(v.nbytes for _, v in _flatten(model.parameters()))
         if weights > budget:
@@ -125,31 +127,26 @@ class Runtime:
                                    min_p=float(params.get("min_p", 0.0) or 0.0))
             processors = make_logits_processors(repetition_penalty=params.get("repetition_penalty"))
             max_tokens = int(params.get("max_tokens") or params.get("max_completion_tokens") or 2048)
-            stops = params.get("stop") or []
-            stops = [stops] if isinstance(stops, str) else stops
             if params.get("seed") is not None:
                 mx.random.seed(int(params["seed"]))
 
-            text, last = "", None
+            last, talk = None, Speech(tok, tok.eos_token_ids, list(prompt), params.get("stop"), s)
             for r in stream_generate(self.model, tok, prompt, max_tokens=max_tokens,
                                      sampler=sampler, logits_processors=processors):
                 if s.cancelled:
                     raise Cancelled()
                 last = r
-                text += r.text
-                hit = next((x for x in stops if x and x in text), None)
-                if hit:
-                    cut = text.index(hit)
-                    s.put(r.text[: max(0, len(r.text) - (len(text) - cut))])
-                    last.finish_reason = "stop"
+                if talk.add([r.token]):
                     break
-                s.put(r.text)
+            if s.cancelled:
+                raise Cancelled()
+            talk.close()
             if last is not None:
                 self.tokens_out += last.generation_tokens
                 self.last_tps = last.generation_tps
                 self.last_prompt_tps = last.prompt_tps
                 self.peak_bytes = max(self.peak_bytes, int(last.peak_memory * 1e9))
-                s.finish(last.finish_reason or "stop", last.prompt_tokens, last.generation_tokens)
+                s.finish(talk.reason, last.prompt_tokens, last.generation_tokens)
             else:
                 s.finish("stop", len(prompt), 0)
             self.served += 1
@@ -157,6 +154,7 @@ class Runtime:
             pass
         finally:
             self.active -= 1
+            mx.clear_cache()
 
 
 def _flatten(tree, prefix=""):
@@ -178,9 +176,10 @@ class Stream:
         self.q: queue.Queue = queue.Queue()
         self.cancelled = False
 
-    def put(self, text: str):
+    def put(self, text: str, kind: str = "text"):
+        """kind "reasoning" is what a thinking model writes before its answer."""
         if text:
-            self.q.put(("text", text))
+            self.q.put((kind, text))
 
     def finish(self, reason: str, prompt_tokens: int, completion_tokens: int):
         self.q.put(("done", {"finish_reason": reason, "prompt_tokens": prompt_tokens,

@@ -3,20 +3,25 @@ import SwiftUI
 
 struct MainView: View {
     @ObservedObject var engine: Engine
+    @ObservedObject var chat: Chat
+    @ObservedObject var screen: Screen
+    let updater: Updater
     @AppStorage("showInspector") private var showInspector = true
-    @State private var showBrowser = false
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                TopBar(engine: engine, showInspector: $showInspector, showBrowser: $showBrowser)
+                TopBar(engine: engine, screen: screen, updater: updater, showInspector: $showInspector)
                 ZStack(alignment: .bottom) {
-                    if showBrowser {
-                        ModelBrowser(engine: engine, isPresented: $showBrowser)
+                    switch screen.pane {
+                    case .models: ModelBrowser(engine: engine, screen: screen).transition(.softAppear)
+                    case .chat: ChatView(engine: engine, chat: chat, screen: screen).transition(.softAppear)
+                    case .cluster: TopologyCanvas(engine: engine).transition(.opacity)
+                    }
+                    if let pairing = engine.status?.pairing {
+                        PairingCard(pairing: pairing, confirm: engine.confirmPairing, cancel: engine.cancelPairing)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .transition(.softAppear)
-                    } else {
-                        TopologyCanvas(engine: engine)
-                            .transition(.opacity)
                     }
                     if let problem = engine.problem {
                         ProblemToast(text: problem) { engine.problem = nil }
@@ -24,11 +29,12 @@ struct MainView: View {
                             .transition(.softAppear)
                     }
                 }
-                .animation(Chrome.panelSlide, value: showBrowser)
+                .animation(Chrome.panelSlide, value: screen.pane)
                 .animation(Chrome.panelSlide, value: engine.problem)
+                .animation(Chrome.panelSlide, value: engine.status?.pairing)
             }
             if showInspector {
-                Inspector(engine: engine)
+                Inspector(engine: engine, chat: chat, screen: screen)
                     .frame(width: 300)
                     .background(Chrome.overlay(0.035))
                     .overlay(alignment: .leading) { Rectangle().fill(Chrome.overlay(0.08)).frame(width: 1) }
@@ -44,20 +50,26 @@ struct MainView: View {
 
 struct TopBar: View {
     @ObservedObject var engine: Engine
+    @ObservedObject var screen: Screen
+    let updater: Updater
     @Binding var showInspector: Bool
-    @Binding var showBrowser: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 96)  // traffic lights
             HStack(spacing: 0) {
-                ModelMenu(engine: engine, showBrowser: $showBrowser)
+                ModelMenu(engine: engine, screen: screen)
                 Rectangle().fill(Chrome.overlay(0.12)).frame(width: 1, height: 16)
                 EndpointLabel(engine: engine)
             }
             .chromeGlassCapsule()
             Spacer(minLength: 10)
+            UpdateButton(updater: updater, engine: engine)
             PlayButton(engine: engine)
+            ChromeCircleButton(symbol: screen.pane == .chat ? "bubble.left.fill" : "bubble.left",
+                               help: screen.pane == .chat ? "Back to the cluster" : "Chat with the model") {
+                screen.pane = screen.pane == .chat ? .cluster : .chat
+            }
             ChromeCircleButton(symbol: "sidebar.right", help: showInspector ? "Hide details" : "Show details") {
                 showInspector.toggle()
             }
@@ -69,7 +81,7 @@ struct TopBar: View {
 
 struct ModelMenu: View {
     @ObservedObject var engine: Engine
-    @Binding var showBrowser: Bool
+    let screen: Screen
     @State private var isPresented = false
     @State private var isHovering = false
 
@@ -93,18 +105,18 @@ struct ModelMenu: View {
         .onHover { h in withAnimation(Chrome.hover) { isHovering = h } }
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             PopoverMenu {
-                if !engine.local.isEmpty {
-                    PopoverSectionHeader("On this Mac")
-                    ForEach(engine.local) { model in
+                ForEach(engine.shelves, id: \.title) { shelf in
+                    PopoverSectionHeader(shelf.title)
+                    ForEach(shelf.models) { model in
                         LocalModelItem(model: model, isChecked: model.repo == engine.selectedRepo,
                                        needsCluster: model.fit == "too_big"
-                                           && engine.fitsCluster(model.sizeBytes, splittable: model.splittable)) {
+                                           && engine.fitsCluster(model.memoryBytes, splittable: model.splittable)) {
                             engine.select(model.repo)
                         }
                     }
                     Divider().padding(.vertical, 4)
                 }
-                PopoverItem("Get models…") { showBrowser = true }
+                PopoverItem("Get models…") { screen.pane = .models }
             }
         }
     }
@@ -126,7 +138,7 @@ struct LocalModelItem: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold))
                     .opacity(isChecked ? 1 : 0).frame(width: 14)
-                Text(verbatim: Fmt.modelName(model.repo)).font(.system(size: 13)).lineLimit(1)
+                Text(verbatim: Fmt.modelName(model.repo)).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 16)
                 Text(verbatim: needsCluster ? "Split · \(Fmt.size(model.sizeBytes))"
                      : model.fit == "too_big" ? "Too big" : Fmt.size(model.sizeBytes))
@@ -184,25 +196,46 @@ struct PlayButton: View {
 
     var body: some View {
         let state = engine.status?.runtime.state ?? "idle"
-        let selected = engine.local.first { $0.repo == engine.selectedRepo }
-        if engine.status?.split?.role == "member" {
-            ChromeCircleButton(symbol: "play.fill", help: "This Mac is running part of another Mac's model") {}
-                .disabled(true).opacity(0.45)
-        } else if state == "loading" {
+        if state == "loading" {
             ProgressView().controlSize(.small)
                 .frame(width: Chrome.capsuleHeight, height: Chrome.capsuleHeight)
                 .chromeGlassCircle()
                 .help("Loading the model")
         } else if state == "ready" {
-            ChromeCircleButton(symbol: "stop.fill", help: "Stop serving") { engine.stop() }
+            ChromeCircleButton(symbol: "stop.fill", help: engine.status?.server.on.map { "Stop the model on \($0)" } ?? "Stop serving") { engine.stop() }
         } else {
             ChromeCircleButton(symbol: "play.fill", help: engine.selectedRepo == nil ? "Get a model first" : "Load the model and serve it") {
-                // Too big for this Mac alone but fits the cluster: split it.
-                if let selected, selected.fit == "too_big" { engine.startSplit() } else { engine.start() }
+                engine.start()  // the engine decides between one Mac and several
             }
             .disabled(engine.selectedRepo == nil || !engine.connected)
             .opacity(engine.selectedRepo == nil ? 0.45 : 1)
         }
+    }
+}
+
+struct PairingCard: View {
+    let pairing: PairingInfo
+    let confirm: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(verbatim: "Pair with \(pairing.peerName)?").font(.system(size: 14, weight: .semibold))
+            Text(verbatim: "\(pairing.code.prefix(3)) \(pairing.code.suffix(3))")
+                .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
+                .textSelection(.enabled)
+            Text("Click Pair on both Macs if they show the same code.")
+                .font(.system(size: 12)).foregroundStyle(Chrome.secondaryText)
+            HStack(spacing: 10) {
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button("Pair", action: confirm).keyboardShortcut(.defaultAction).buttonStyle(.glassProminent)
+            }
+            .controlSize(.large)
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .frame(width: 320)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
@@ -237,10 +270,13 @@ enum Clipboard {
 
 struct Inspector: View {
     @ObservedObject var engine: Engine
+    let chat: Chat
+    let screen: Screen
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Chrome.sectionSpacing) {
+                Guide(engine: engine, chat: chat, screen: screen)
                 if let s = engine.status {
                     server(s)
                     model(s)
@@ -276,7 +312,7 @@ struct Inspector: View {
                 }
                 ChromeRowDivider()
                 InfoRow("Endpoint", s.server.endpoint.replacingOccurrences(of: "http://", with: ""), mono: true)
-                if rt.state == "ready" && s.split == nil {
+                if rt.state == "ready" {
                     ChromeRowDivider()
                     InfoRow("Requests", rt.active + rt.queued > 0 ? "\(rt.active) running · \(rt.queued) waiting" : "\(rt.served) served")
                 }
@@ -294,25 +330,31 @@ struct Inspector: View {
     }
 
     private func statusText(_ rt: RuntimeInfo) -> String {
-        if let split = engine.status?.split, split.role == "member" {
+        let s = engine.status
+        if let split = s?.split, split.role == "member" {
             switch split.state {
-            case "ready": return "Running part of a split model"
+            case "ready": return "Running with \(s?.server.on ?? "another Mac")"
             case "error": return split.error ?? "Failed"
-            default: return "Loading its share…"
+            default: return split.progress.map { "Getting its layers, \($0.text)" } ?? "Loading its layers…"
             }
         }
         switch rt.state {
-        case "ready": return "Running"
-        case "loading": return "Loading…"
+        case "ready": return s?.server.on.map { "Running on \($0)" } ?? "Running"
+        case "loading":
+            if let p = s?.split?.progress { return "Downloading \(p.text)" }
+            if let mac = s?.partners.first(where: { $0.info.progress != nil })?.info, let p = mac.progress {
+                return "\(mac.name) is getting its layers, \(p.text)"
+            }
+            return s?.server.on.map { "Loading on \($0)…" } ?? "Loading…"
         case "error": return rt.error ?? "Failed"
         default: return "Stopped"
         }
     }
 
     private func modeText(_ s: Status) -> String {
-        guard let split = s.split else { return "Standalone" }
+        guard let split = s.split else { return s.server.on == nil ? "Standalone" : "On another Mac" }
         let macs = split.split.count
-        return split.role == "coordinator" ? "Split across \(macs)" : "Member · rank \(split.rank)"
+        return macs == 1 ? "Standalone" : "Split across \(macs) Macs"
     }
 
     private func curl(_ s: Status) -> String {
@@ -330,6 +372,12 @@ struct Inspector: View {
                 if let split = s.split, let layers = split.layers {
                     ChromeRowDivider()
                     InfoRow("This Mac runs", "Layers \(layers[0])–\(layers[1]) of \(split.split.reduce(0, +))")
+                    ChromeRowDivider()
+                    InfoRow("Generation", rt.lastTps.map { String(format: "%.1f tok/s", $0) } ?? "—")
+                    if split.role == "coordinator" {
+                        ChromeRowDivider()
+                        InfoRow("Tokens out", Fmt.count(rt.tokensOut))
+                    }
                 } else {
                     ChromeRowDivider()
                     InfoRow("Weights", rt.weightsBytes > 0 ? Fmt.size(rt.weightsBytes) : "—")
@@ -379,7 +427,7 @@ struct Inspector: View {
                 ChromeRowDivider()
                 InfoRow("Memory used", "\(Fmt.memory(c.memoryUsedBytes)) · \(Int(used * 100))%")
                 MemoryBar(fraction: used).padding(.horizontal, 12).padding(.bottom, 11)
-                if let split = s.split, split.role == "coordinator" {
+                if let split = s.split, split.split.count > 1 {
                     ChromeRowDivider()
                     InfoRow("Layers", split.split.enumerated().map { "\($0.element)" }.joined(separator: " + "))
                 }
@@ -391,11 +439,11 @@ struct Inspector: View {
     @ViewBuilder
     private func splitControl(_ s: Status) -> some View {
         let selected = engine.local.first { $0.repo == engine.selectedRepo }
-        if s.split?.role == "coordinator" {
+        if let split = s.split, split.split.count > 1 {
             ChromeTextButton(symbol: "stop.fill", title: "Stop split", help: "Stop serving across Macs") { engine.stop() }
         } else if s.split == nil, s.hasPeers, let selected {
             if selected.splittable {
-                ChromeTextButton(symbol: "square.split.2x1", title: "Split across \(1 + s.peers.filter { $0.reachable != false }.count) Macs",
+                ChromeTextButton(symbol: "square.split.2x1", title: "Split across \(1 + s.partners.count) Macs",
                                  help: "Run \(Fmt.modelName(selected.repo)) with its layers spread over every Mac") {
                     engine.startSplit()
                 }

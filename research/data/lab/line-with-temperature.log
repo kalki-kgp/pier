@@ -1,0 +1,16 @@
+front ready: layers 0-9, 5.1 GB, port 52800
+[   7s] code  seed 1 own guess:  42.6 tok/s | 1.80 words a round | line broke 12/55, swapped 6
+[  10s] code  seed 1 same dice:  40.5 tok/s | 1.83 words a round | line broke 16/54, swapped 6
+[  13s] code  seed 2 own guess:  42.4 tok/s | 1.77 words a round | line broke 12/56, swapped 8
+[  16s] code  seed 2 same dice:  41.0 tok/s | 1.80 words a round | line broke 16/55, swapped 6
+[  20s] maths seed 1 own guess:  41.0 tok/s | 1.83 words a round | line broke 15/54, swapped 3
+[  23s] maths seed 1 same dice:  42.0 tok/s | 1.83 words a round | line broke 14/54, swapped 3
+[  26s] maths seed 2 own guess:  43.3 tok/s | 1.80 words a round | line broke 12/55, swapped 7
+[  29s] maths seed 2 same dice:  41.8 tok/s | 1.74 words a round | line broke 11/57, swapped 8
+[  33s] chat  seed 1 own guess:  29.4 tok/s | 1.57 words a round | line broke 37/63, swapped 9
+[  37s] chat  seed 1 same dice:  30.9 tok/s | 1.57 words a round | line broke 34/63, swapped 9
+[  41s] chat  seed 2 own guess:  28.3 tok/s | 1.50 words a round | line broke 37/66, swapped 13
+[  45s] chat  seed 2 same dice:  31.7 tok/s | 1.60 words a round | line broke 34/62, swapped 15
+own guess: average 37.8 tok/s
+same dice: average 38.0 tok/s
+FINISHED 04:28:44

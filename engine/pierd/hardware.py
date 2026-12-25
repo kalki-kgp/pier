@@ -51,8 +51,12 @@ def _kind(model_id: str) -> str:
                          ("iMac", "imac"), ("MacPro", "pro")):
         if model_id.startswith(prefix):
             return kind
-    # Apple silicon desktops report "MacNN,N"; Studio and the newer minis share it.
-    return "studio" if model_id.startswith("Mac") else "laptop"
+    # Newer Macs all report "MacNN,N", so ask for the marketing name.
+    out = _run("system_profiler", "SPHardwareDataType")
+    m = re.search(r"Model Name: (.+)", out)
+    name = m.group(1) if m else ""
+    return next((k for n, k in (("Book", "laptop"), ("mini", "mini"), ("iMac", "imac"), ("Pro", "pro"),
+                                ("Studio", "studio")) if n in name), "laptop")
 
 
 def thunderbolt_ports() -> list[dict]:
@@ -100,6 +104,13 @@ def memory_used_bytes() -> int:
     return used * page
 
 
+def limit_spare_memory() -> None:
+    """MLX keeps the memory of finished work for later, with no limit of its own. Every request has
+    another size, so little of it is ever used again, and it grew by gigabytes within minutes."""
+    import mlx.core as mx
+    mx.set_cache_limit(512 * 1024**2)
+
+
 def gpu_budget_bytes() -> int:
     """How much memory Metal will let a model take on this Mac (recommendedMaxWorkingSetSize)."""
     try:
@@ -107,6 +118,33 @@ def gpu_budget_bytes() -> int:
         return int(mx.device_info()["max_recommended_working_set_size"])
     except Exception:
         return int(static_info()["memory_bytes"] * 0.66)
+
+
+RESERVE = int(2.5 * 1024**3)
+
+
+def free_budget_bytes() -> int:
+    """What a model can take right now at full speed. macOS's own figure counts memory that idle
+    apps hold but it can compress or swap out, which memory_used_bytes() doesn't. Measured on a
+    16 GB M1 showing 80%: 11 GB ran at full speed and the 12th GB dropped to a tenth of it."""
+    total = static_info()["memory_bytes"]
+    try:
+        free = total * int(_sysctl("kern.memorystatus_level")) // 100
+    except ValueError:
+        free = total - memory_used_bytes()
+    return max(0, min(gpu_budget_bytes(), free - RESERVE))
+
+
+# Memory bandwidth in GB/s, which is what limits token generation.
+_BANDWIDTH = {"M1": 68, "M1 Pro": 200, "M1 Max": 400, "M1 Ultra": 800,
+              "M2": 100, "M2 Pro": 200, "M2 Max": 400, "M2 Ultra": 800,
+              "M3": 100, "M3 Pro": 150, "M3 Max": 400, "M3 Ultra": 800,
+              "M4": 120, "M4 Pro": 273, "M4 Max": 546,
+              "M5": 153, "M5 Pro": 307, "M5 Max": 614}
+
+
+def bandwidth(chip: str) -> int:
+    return _BANDWIDTH.get(chip.removeprefix("Apple ").strip(), 120)
 
 
 def disk_free_bytes() -> int:

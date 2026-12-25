@@ -24,7 +24,25 @@ struct NodeInfo: Codable, Equatable {
     let modelState: String
     let role: String?
     let layers: [Int]?
+    let progress: Progress?
+    let diskFreeBytes: Int64?
+    let version: String?
+    /// Macs can only run a model together when this is the same on both.
+    let linkVersion: Int?
 }
+
+/// Bytes of its share of a split model a Mac has downloaded so far.
+struct Progress: Codable, Equatable {
+    let done: Int64
+    let total: Int64
+    var fraction: Double { total > 0 ? min(1, Double(done) / Double(total)) : 0 }
+    var text: String { "\(Fmt.size(done)) of \(Fmt.size(total))" }
+}
+
+/// Both Macs show the same code; the person compares them and confirms on each.
+struct PairingInfo: Codable, Equatable { let peerId: String; let peerName: String; let code: String; let expires: Double }
+
+struct Unreachable: Codable, Equatable, Identifiable { let id: String; let name: String; let error: String }
 
 struct SplitInfo: Codable, Equatable {
     let role: String
@@ -34,9 +52,17 @@ struct SplitInfo: Codable, Equatable {
     let layers: [Int]?
     let repo: String
     let split: [Int]
+    let progress: Progress?
 }
 
-struct ServerInfo: Codable, Equatable { let port: Int; let endpoint: String; let startedAt: Double; let mode: String }
+struct ServerInfo: Codable, Equatable {
+    let port: Int
+    let endpoint: String
+    let startedAt: Double
+    let mode: String
+    /// The paired Mac that runs the model this one answers for.
+    let on: String?
+}
 
 struct RuntimeInfo: Codable, Equatable {
     let state: String
@@ -68,18 +94,23 @@ struct Peer: Codable, Equatable, Identifiable {
     let link: String
     let info: NodeInfo
     let reachable: Bool?
+    let paired: Bool
     let latencyMs: Double?
 }
 
 struct ClusterInfo: Codable, Equatable { let nodes: Int; let machines: Int; let memoryBytes: Int64; let memoryUsedBytes: Int64 }
 
 struct Download: Codable, Equatable, Identifiable {
-    var id: String { repo }
+    var id: String { repo + (onId ?? "") }
     let repo: String
     let total: Int64?
     let done: Int64
     let state: String
     let error: String?
+    let secondsLeft: Int?
+    /// The paired Mac it goes to; nil for this one.
+    let on: String?
+    let onId: String?
     var fraction: Double { guard let total, total > 0 else { return 0 }; return min(1, Double(done) / Double(total)) }
 }
 
@@ -92,13 +123,15 @@ struct Status: Codable, Equatable {
     let cluster: ClusterInfo
     let downloads: [Download]
     let split: SplitInfo?
+    let pairing: PairingInfo?
+    let unreachable: [Unreachable]
 
-    /// Model memory across this Mac and every peer that answers (a peer on this same Mac too,
-    /// since that's how a split is tested before a second Mac exists).
-    var clusterBudget: Int64 {
-        node.gpuBudgetBytes + peers.filter { $0.reachable != false }.reduce(0) { $0 + $1.info.gpuBudgetBytes }
-    }
-    var hasPeers: Bool { peers.contains { $0.reachable != false } }
+    /// The Macs a model can be split with.
+    var partners: [Peer] { peers.filter { $0.reachable != false && $0.paired } }
+
+    /// Model memory across this Mac and its paired Macs.
+    var clusterBudget: Int64 { node.gpuBudgetBytes + partners.reduce(0) { $0 + $1.info.gpuBudgetBytes } }
+    var hasPeers: Bool { !partners.isEmpty }
 }
 
 struct LocalModel: Codable, Equatable, Identifiable {
@@ -106,8 +139,17 @@ struct LocalModel: Codable, Equatable, Identifiable {
     let repo: String
     let sizeBytes: Int64
     let diskBytes: Int64
+    /// Less than its size when part of the model stays on the SSD.
+    let memoryBytes: Int64
     let fit: String
     let splittable: Bool
+    /// The paired Mac it is on; nil for this one.
+    let on: String?
+    let onId: String?
+    /// Whether thinking before the answer can be switched on and off.
+    let thinks: Bool?
+    /// Layers of it kept on this Mac, for a model on a paired one.
+    let keptBytes: Int64?
 }
 
 struct CatalogModel: Codable, Equatable, Identifiable {
@@ -116,11 +158,17 @@ struct CatalogModel: Codable, Equatable, Identifiable {
     let sizeBytes: Int64?
     let downloads: Int
     let likes: Int
+    let gated: Bool
+    /// fits, tight, together (it takes several Macs), too_big or unknown.
     let fit: String
-    let downloaded: Bool
-    let downloading: Bool
-    let splittable: Bool
+    /// The Mac it fits on, when that isn't this one.
+    let on: String?
+    /// The id of the Mac to download it to.
+    let best: String
 }
+
+/// A Mac a model can be downloaded to.
+struct MacChoice: Identifiable, Equatable { let id: String; let name: String; let isThisMac: Bool; let free: Int64? }
 
 // MARK: - Engine
 
@@ -132,14 +180,18 @@ final class Engine: ObservableObject {
     @Published private(set) var connected = false
     @Published var problem: String?
     @Published var selectedRepo: String? {
-        didSet { UserDefaults.standard.set(selectedRepo, forKey: "selectedRepo") }
+        didSet { if !isStandIn { UserDefaults.standard.set(selectedRepo, forKey: "selectedRepo") } }
     }
+    /// Set while another model takes the place of the chosen one, whose Mac isn't answering.
+    private var isStandIn = false
 
     let port: Int
     private var process: Process?
+    private var isPaused = false
     private let session: URLSession
     private var base: URL { URL(string: "http://127.0.0.1:\(port)")! }
     private var lastDownloadCount = 0
+    private var missing = 0
 
     init() {
         port = Int(ProcessInfo.processInfo.environment["PIER_PORT"] ?? "") ?? 52500
@@ -178,6 +230,7 @@ final class Engine: ObservableObject {
         if await fetchStatus() == false { launch() }
         var tick = 0
         while true {
+            if isPaused { try? await Task.sleep(for: .seconds(1)); continue }
             let ok = await fetchStatus()
             if ok && (tick % 3 == 0 || (status?.downloads.count ?? 0) != lastDownloadCount) {
                 lastDownloadCount = status?.downloads.count ?? 0
@@ -223,6 +276,17 @@ final class Engine: ObservableObject {
         process?.terminate()
     }
 
+    /// Ends the engine and waits until it's gone, so that nothing runs from the app being replaced.
+    func stopForUpdate() async {
+        isPaused = true
+        guard let process, process.isRunning else { return }
+        process.terminate()
+        for _ in 0..<100 where process.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    }
+
+    func resume() { isPaused = false }
+
     // MARK: Reads
 
     private static let decoder: JSONDecoder = {
@@ -242,7 +306,7 @@ final class Engine: ObservableObject {
             let s = try await get("/pier/status", as: Status.self)
             if s != status { status = s }
             // The picker follows whatever is actually being served, however it was started.
-            if s.runtime.state == "ready", let repo = s.runtime.repo, repo != selectedRepo { selectedRepo = repo }
+            if s.runtime.state == "ready" || s.split?.role == "coordinator", let repo = s.runtime.repo, repo != selectedRepo { selectedRepo = repo }
             if !connected { connected = true; problem = nil }
             return true
         } catch {
@@ -254,14 +318,20 @@ final class Engine: ObservableObject {
     func refreshLocal() async {
         guard let models = try? await get("/pier/models/local", as: [LocalModel].self) else { return }
         if models != local { local = models }
-        if selectedRepo == nil || !models.contains(where: { $0.repo == selectedRepo }) {
+        // A model on another Mac shows up some seconds after the start, once that Mac has answered.
+        missing = models.contains { $0.repo == selectedRepo } ? 0 : missing + 1
+        if let chosen = UserDefaults.standard.string(forKey: "selectedRepo"), chosen != selectedRepo, models.contains(where: { $0.repo == chosen }) {
+            selectedRepo = chosen
+        } else if selectedRepo == nil || missing > 5 {
+            isStandIn = true
             selectedRepo = status?.runtime.repo ?? models.first(where: { $0.fit != "too_big" })?.repo ?? models.first?.repo
+            isStandIn = false
         }
     }
 
     func search(_ query: String) async throws -> [CatalogModel] {
         var c = URLComponents(string: "/pier/models/search")!
-        c.queryItems = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "limit", value: "40")]
+        c.queryItems = [URLQueryItem(name: "q", value: query)]
         var req = URLRequest(url: c.url(relativeTo: base)!)
         req.timeoutInterval = 20
         let (data, _) = try await session.data(for: req)
@@ -275,6 +345,7 @@ final class Engine: ObservableObject {
         req.httpMethod = "POST"
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 60  // starting a split asks the Hub and every Mac first
         do {
             let (data, response) = try await session.data(for: req)
             if let http = response as? HTTPURLResponse, http.statusCode >= 400,
@@ -291,6 +362,7 @@ final class Engine: ObservableObject {
 
     func start() {
         guard let repo = selectedRepo else { return }
+        selectedRepo = repo  // now it is the chosen one, if it was a stand-in
         Task { await post("/pier/load", ["repo": repo]) }
     }
 
@@ -299,12 +371,25 @@ final class Engine: ObservableObject {
         else { Task { await post("/pier/unload") } }
     }
 
+    func pair(_ peer: Peer) { Task { await post("/pier/pair/start", ["peer": peer.id]) } }
+    func confirmPairing() { Task { await post("/pier/pair/confirm") } }
+    func cancelPairing() { Task { await post("/pier/pair/cancel") } }
+    func unpair(_ peer: Peer) { Task { await post("/pier/pair/forget", ["peer": peer.id]) } }
+
+    /// Across Macs even when one would do; `start` splits by itself when it has to.
     func startSplit() {
         guard let repo = selectedRepo else { return }
+        selectedRepo = repo
         Task { await post("/pier/cluster/start", ["repo": repo]) }
     }
 
-    /// Whether a model of this size fits once split across every Mac that answers.
+    /// Models on this Mac, then those on each paired one, under its name.
+    var shelves: [(title: String, models: [LocalModel])] {
+        let macs = local.reduce(into: [String?]()) { if !$0.contains($1.on) { $0.append($1.on) } }
+        return macs.map { mac in (mac.map { "On \($0)" } ?? "On this Mac", local.filter { $0.on == mac }) }
+    }
+
+    /// Whether a model that needs this much memory fits once split across every Mac that answers.
     func fitsCluster(_ bytes: Int64?, splittable: Bool) -> Bool {
         guard splittable, let bytes, let status, status.hasPeers else { return false }
         return Double(bytes) * 1.15 <= Double(status.clusterBudget)
@@ -313,14 +398,25 @@ final class Engine: ObservableObject {
     func select(_ repo: String) {
         selectedRepo = repo
         // Switching while serving swaps the model in place.
-        if let rt = status?.runtime, rt.state == "ready", rt.repo != repo {
-            if status?.split?.role == "coordinator" { startSplit() } else { start() }
-        }
+        if let rt = status?.runtime, rt.state == "ready", rt.repo != repo { start() }
     }
 
-    func download(_ repo: String) { Task { await post("/pier/models/download", ["repo": repo]) } }
-    func cancel(_ repo: String) { Task { await post("/pier/models/cancel", ["repo": repo]) } }
-    func delete(_ repo: String) { Task { await post("/pier/models/delete", ["repo": repo]) } }
+    /// This Mac and the paired ones.
+    var macs: [MacChoice] {
+        guard let status else { return [] }
+        return [MacChoice(id: status.node.id, name: status.node.name, isThisMac: true, free: status.node.diskFreeBytes)]
+            + status.partners.filter { $0.link != "same" }
+                .map { MacChoice(id: $0.id, name: $0.info.name, isThisMac: false, free: $0.info.diskFreeBytes) }
+    }
+
+    /// `mac` is a paired Mac's id; nil means this one.
+    func download(_ repo: String, on mac: String? = nil) { send("download", repo, mac) }
+    func cancel(_ repo: String, on mac: String? = nil) { send("cancel", repo, mac) }
+    func delete(_ repo: String, on mac: String? = nil) { send("delete", repo, mac) }
+
+    private func send(_ what: String, _ repo: String, _ mac: String?) {
+        Task { await post("/pier/models/\(what)", mac.map { ["repo": repo, "mac": $0] } ?? ["repo": repo]) }
+    }
 }
 
 // MARK: - Formatting
@@ -351,6 +447,16 @@ enum Fmt {
         let s = Int(seconds)
         return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
+
+    /// "40 s", "12 min", "1 h 20 min"
+    static func wait(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(max(seconds, 1)) s" }
+        let minutes = (seconds + 30) / 60
+        return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    /// "mlx-community/Qwen3-0.6B-4bit" → "mlx-community"
+    static func maker(_ repo: String) -> String { repo.split(separator: "/").first.map(String.init) ?? repo }
 
     static func count(_ n: Int) -> String {
         n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1e6)

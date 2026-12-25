@@ -1,0 +1,12 @@
+mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit: ready in 4 s
+[  0s] start: holds 17.56 GB
+[ 13s] 2 requests, 2 right, holds 17.57 GB, 37 tok/s
+[ 30s] 5 requests, 5 right, holds 17.61 GB, 32 tok/s
+[ 43s] 7 requests, 7 right, holds 17.57 GB, 38 tok/s
+[ 61s] 9 requests, 9 right, holds 17.68 GB, 27 tok/s
+[ 92s] 11 requests, 11 right, holds 17.68 GB, 26 tok/s
+[106s] 15 requests, 15 right, holds 17.59 GB, 25 tok/s
+[123s] 16 requests, 16 right, holds 17.57 GB, 25 tok/s
+[140s] 18 requests, 18 right, holds 17.56 GB, 30 tok/s
+[152s] 20 requests, 20 right, holds 17.57 GB, 35 tok/s
+DONE 20 requests, 20 found the number, holds 17.57 GB (most seen 17.68), speed first quarter 33, last quarter 31 tok/s

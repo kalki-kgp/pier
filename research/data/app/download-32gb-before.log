@@ -1,0 +1,50 @@
+{"ok": true}
+[    0s]   0.0/0.0 GB, Pier says None s left
+[   20s]   0.8/33.0 GB, Pier says 24158 s left
+[   41s]   0.8/33.0 GB, Pier says 48980 s left
+[   61s]   0.8/33.0 GB, Pier says 38539 s left
+[   82s]   0.8/33.0 GB, Pier says 80496 s left
+[  102s]   0.9/33.0 GB, Pier says 21158 s left
+[  123s]   0.9/33.0 GB, Pier says 28721 s left
+[  143s]   1.0/33.0 GB, Pier says 9484 s left
+[  164s]   4.4/33.0 GB, Pier says 486 s left
+[  184s]   4.6/33.0 GB, Pier says 461 s left
+[  205s]   4.6/33.0 GB, Pier says 478 s left
+[  225s]   4.6/33.0 GB, Pier says 10113 s left
+[  246s]   4.8/33.0 GB, Pier says 9121 s left
+[  266s]   4.8/33.0 GB, Pier says 8358 s left
+[  287s]   4.8/33.0 GB, Pier says 8362 s left
+[  307s]   4.9/33.0 GB, Pier says 14694 s left
+[  327s]   8.2/33.0 GB, Pier says 433 s left
+[  348s]   8.4/33.0 GB, Pier says 409 s left
+[  368s]   8.5/33.0 GB, Pier says 413 s left
+[  389s]   8.5/33.0 GB, Pier says 5503 s left
+[  405s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  415s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  425s]   8.5/33.0 GB, Pier says 19409 s left
+[  445s]   8.6/33.0 GB, Pier says 10362 s left
+[  466s]   8.7/33.0 GB, Pier says 7390 s left
+[  486s]   9.4/33.0 GB, Pier says 1672 s left
+[  507s]  12.4/33.0 GB, Pier says 327 s left
+[  527s]  12.5/33.0 GB, Pier says 319 s left
+[  531s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  547s]  12.5/33.0 GB, Pier says 389 s left
+[  559s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  569s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  579s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  589s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  599s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  609s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  619s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  629s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  639s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  649s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  659s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  669s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  679s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  689s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  699s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  709s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  719s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  729s] Pier on the M1 not answering: URLError(ConnectionRefusedError(61, 'Connection refused'))
+[  801s] no longer listed, so finished or stopped

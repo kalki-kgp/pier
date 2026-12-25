@@ -1,0 +1,5 @@
+heads k/v 16 32 size k/v 128 128 conv channels 8192 kernel 4 {'A_log': 'mlx.core.bfloat16', 'dt_bias': 'mlx.core.bfloat16', 'conv': 'mlx.core.bfloat16'}
+types mlx.core.bfloat16 mlx.core.bfloat16 mlx.core.bfloat16 g mlx.core.float32 beta mlx.core.bfloat16
+T=512 ms: whole  59.69 | qkv  1.55, z  0.90, conv   0.39 (by hand  1.30, differs 0.0156), delta packed   1.15, unpacked   2.36, out  1.56
+T=  4 ms: whole   0.84 | qkv  0.25, z  0.23, conv   0.16 (by hand  0.20, differs 0.0156), delta packed   0.23, unpacked   0.23, out  0.25
+T=  2 ms: whole   0.60 | qkv  0.26, z  0.22, conv   0.16 (by hand  0.20, differs 0.0039), delta packed   0.23, unpacked   0.23, out  0.24
