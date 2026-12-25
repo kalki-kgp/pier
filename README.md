@@ -2,6 +2,8 @@
 
 Turns a Mac into a private, OpenAI-compatible LLM server running MLX models on Apple silicon, and shows every Mac running Pier on the network as a topology.
 
+Download and a short demo: [pier.paperknife.app](https://pier.paperknife.app)
+
 - `engine/` – `pierd`, a Python daemon (MLX + mlx-lm, pinned to the commit that adds Qwen4). The HTTP API is on :52500.
   - `/v1/chat/completions` and `/v1/models` – OpenAI-compatible, streaming, open to the network
   - `/pier/*` – control API for the app (status, models, download, load). State-changing calls only work from this Mac.
@@ -25,6 +27,8 @@ Pier asks GitHub once a day whether a newer version is out (the app menu has a s
 cd engine && uv venv --python 3.13 && uv pip install -r pyproject.toml
 cd ../app && ./build.sh && open Pier.app
 ```
+The website is in `site/`: `python3 build.py` writes the recorded answer into the page, `wrangler deploy` publishes it.
+
 `app/release.sh` builds the self-contained app (bundled Python + engine) and `dist/Pier-<version>.dmg`.
 Logs: `~/Library/Logs/Pier/pierd.log`.
 
