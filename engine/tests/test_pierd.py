@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pierd import net
+from pierd import models, net, qwen4
 from pierd.cluster import plan_split
 from pierd.link import Link, Tunnel
 from pierd.pairing import Pairing
@@ -242,6 +242,19 @@ class TwoNodes(unittest.TestCase):
         self.assertTrue(self.ask(self.a, "POST", "/v1/chat/completions", stream=True, **say)[1].rstrip().endswith("[DONE]"))
         self.assertEqual(self.ask(self.a, "POST", "/pier/unload")[0], 200)
         self.assertIsNone(self.b.runtime.repo)
+        # Downloading, cancelling and deleting over there.
+        with mock.patch("pierd.models.downloads") as here, mock.patch("pierd.models.delete") as gone:
+            here.snapshot.return_value = [{"repo": "x/new", "state": "downloading"}]
+            self.assertEqual(self.ask(self.a, "POST", "/pier/models/download", repo="x/new", mac=self.b.id)[0], 200)
+            here.start.assert_called_once_with("x/new")
+            shown = [(d["repo"], d.get("on")) for d in self.ask(self.a, "GET", "/pier/status")[1]["downloads"]]
+            self.assertEqual(shown, [("x/new", None), ("x/new", "Mac B")])  # the fake is shared by both
+            self.assertEqual(self.ask(self.a, "POST", "/pier/models/cancel", repo="x/new", mac=self.b.id)[0], 200)
+            here.cancel.assert_called_once_with("x/new")
+            self.assertEqual(self.ask(self.a, "POST", "/pier/models/delete", repo="x/big", mac=self.b.id)[0], 200)
+            gone.assert_called_once_with("x/big")
+            self.assertEqual(self.ask(self.a, "POST", "/pier/models/download", repo="x/new", mac="gone")[0], 404)
+            self.assertEqual(self.ask(self.a, "POST", "/pier/models/delete", repo="..", mac=self.b.id)[0], 409)
         self.assertEqual(self.ask(self.a, "POST", "/v1/chat/completions", **say)[0], 503)
 
     def test_a_cut_answer_says_so(self):
@@ -276,6 +289,39 @@ class TwoNodes(unittest.TestCase):
         with mock.patch("pierd.server.SHARD_HTTP", srv.getsockname()[1] - self.a.port):
             got = self.ask(self.a, "POST", "/v1/chat/completions", stream=True, messages=[{"role": "user", "content": "hi"}])[1]
         self.assertEqual((got.count('"error"'), "ran out of memory" in got), (1, True))
+
+
+class Catalog(unittest.TestCase):
+    small = {"id": "a", "name": "Small", "budget": 12e9, "speed": 68}
+    big = {"id": "b", "name": "Big", "budget": 26e9, "speed": 153}
+
+    def test_where_a_model_goes(self):
+        def go(gb, split=True, macs=(self.small, self.big)):
+            p = models.place(gb and gb * 1e9, split, list(macs))
+            return p["fit"], p["on"], p["best"]
+        self.assertEqual(go(5), ("fits", None, "b"))              # both could; the fast one is better
+        self.assertEqual(go(20), ("fits", "Big", "b"))
+        self.assertEqual(go(25), ("tight", "Big", "b"))
+        self.assertEqual(go(30), ("together", None, "b"))
+        self.assertEqual(go(30, split=False), ("too_big", None, "a"))
+        self.assertEqual(go(40), ("too_big", None, "a"))
+        self.assertEqual(go(20, macs=(self.small,)), ("too_big", None, "a"))
+        self.assertEqual(go(None)[0], "unknown")
+
+    def test_only_real_names(self):
+        """A name becomes part of a path that delete() removes."""
+        for bad in ("", "..", "../..", "a/..", "a", "a/b/c", "/etc", "a/.b", None, "a b/c", "a/b\n"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                models.delete(bad)
+        self.assertEqual(models.checked("AtomicChat/Qwen4-35B_v1.5"), "AtomicChat/Qwen4-35B_v1.5")
+
+    def test_qwen4_need_from_its_config(self):
+        """The two real ones: 46.7 and 31.3 GB on disk, 30.6 and 20.7 GB measured in memory."""
+        text = {"ngram_vocab_size_base": 10_000_000, "ple_embed_dim": 2048}
+        six = {"text_config": text, "quantization": {"bits": 4, "group_size": 64, "x.ngram_embedding.shards.0": {"bits": 6, "group_size": 64}}}
+        four = {**text, "quantization": {"bits": 4, "group_size": 64}}
+        self.assertAlmostEqual(qwen4.guess_memory(int(46.7e9), six) / 1e9, 30.6, delta=.5)
+        self.assertAlmostEqual(qwen4.guess_memory(int(31.3e9), four) / 1e9, 20.7, delta=.5)
 
 
 class Paths(unittest.TestCase):

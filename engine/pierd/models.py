@@ -1,10 +1,12 @@
-"""Model catalogue (mlx-community on Hugging Face), local cache, and downloads.
+"""Model catalogue (everything tagged MLX on Hugging Face), local cache, and downloads.
 
 Downloads run in a child process so they can be cancelled by killing it; progress is the
 size of the repo's blob directory against the total the Hub reports.
 """
 
+import fnmatch
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -22,8 +24,20 @@ api = HfApi()
 _DTYPE_BYTES = {"F64": 8, "I64": 8, "U64": 8, "F32": 4, "I32": 4, "U32": 4, "BF16": 2, "F16": 2,
                 "I16": 2, "U16": 2, "F8_E4M3": 1, "F8_E5M2": 1, "I8": 1, "U8": 1, "BOOL": 1}
 
+# What a model needs from its repo, and what its drafter does.
+WANTED = ["*.json", "*.safetensors", "*.py", "*.model", "*.tiktoken", "*.txt", "*.jinja"]
+DRAFTER_WANTED = ["*.safetensors", "*.json"]
+LIBRARIES = (None, "mlx", "mlx-lm", "mlx-vlm", "transformers")  # others have a file format of their own
+
 _search_cache: dict[str, tuple[float, list]] = {}
 _size_cache: dict[str, int] = {}
+
+
+def checked(repo) -> str:
+    """The name, if it is one: it becomes part of a path, and some of those get deleted."""
+    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_][\w.-]*/[A-Za-z0-9_][\w.-]*", repo, re.ASCII):
+        raise ValueError(f"{repo!r} isn't the name of a model")
+    return repo
 
 
 def _repo_dir(repo: str) -> Path:
@@ -47,16 +61,17 @@ def _weights_bytes(safetensors, config: dict | None) -> int | None:
     return int(total)
 
 
-def _fill_quantization(found) -> None:
-    """The Hub's expanded config sometimes leaves out the quantization block; read it from
-    the repo's own config.json (small, fetched in parallel, cached by the hub client)."""
+def _fill_config(found) -> None:
+    """The Hub's list has only part of each config. Read the repo's own where that isn't enough
+    (small, fetched in parallel, cached by the hub client)."""
     from concurrent.futures import ThreadPoolExecutor
     from huggingface_hub import hf_hub_download
 
     def needs(m):
         cfg = m.config or {}
         params = getattr(m.safetensors, "parameters", None) or {}
-        return "U32" in params and not (cfg.get("quantization") or cfg.get("quantization_config"))
+        packed = cfg.get("quantization") or cfg.get("quantization_config")
+        return not cfg.get("model_type") or qwen4.is_qwen4(cfg) or "U32" in params and not packed
 
     def fetch(m):
         try:
@@ -68,7 +83,7 @@ def _fill_quantization(found) -> None:
 
     todo = [m for m in found if needs(m)]
     if todo:
-        with ThreadPoolExecutor(8) as pool:
+        with ThreadPoolExecutor(16) as pool:
             list(pool.map(fetch, todo))
 
 
@@ -131,33 +146,75 @@ def fit(size_bytes: int | None, budget: int) -> str:
     return "too_big"
 
 
-def search(query: str, limit: int = 40) -> list[dict]:
+def place(memory: int | None, can_split: bool, macs: list[dict]) -> dict:
+    """Where a model would run. `macs` are {id, name, budget, speed}, this Mac first. `fit` is
+    'together' when it takes several; `on` names the Mac when it isn't this one; `best` is the id
+    of the Mac to download it to."""
+    fits = [fit(memory, m["budget"]) for m in macs]
+    for verdict in ("unknown", "fits", "tight"):
+        good = [m for m, f in zip(macs, fits) if f == verdict]
+        if good:
+            best = max(good, key=lambda m: (m["speed"], m["budget"]))
+            return {"fit": verdict, "on": None if macs[0] in good else best["name"], "best": best["id"]}
+    if can_split and len(macs) > 1 and fit(memory, sum(m["budget"] for m in macs)) == "fits":
+        return {"fit": "together", "on": None, "best": max(macs, key=lambda m: m["budget"])["id"]}
+    return {"fit": "too_big", "on": None, "best": macs[0]["id"]}
+
+
+def _find(query: str, limit: int) -> list:
+    """Models on the Hub tagged MLX, most downloaded first, with the one whose full name was typed on top."""
+    more = ["safetensors", "config", "downloads", "likes", "library_name", "gated"]
+    query = re.sub(r"^(https?://)?(www\.)?huggingface\.co/", "", query.strip()).strip("/")
+    query = "/".join(query.split("/")[:2])   # a page inside the model's, like /tree/main
+    found = list(api.list_models(filter="mlx", search=query or None, sort="downloads", limit=limit, expand=more))
+    if "/" in query and query.lower() not in {m.id.lower() for m in found}:
+        try:
+            found.insert(0, api.model_info(checked(query), expand=more))
+        except Exception:
+            pass                             # no such model, or half a name
+    return found
+
+
+def search(query: str, macs: list[dict], limit: int = 60) -> list[dict]:
     key = f"{query}|{limit}"
     hit = _search_cache.get(key)
     if hit and time.time() - hit[0] < 300:
         rows = hit[1]
     else:
-        found = api.list_models(author="mlx-community", search=query or None, sort="downloads",
-                                limit=limit, pipeline_tag="text-generation",
-                                expand=["safetensors", "config", "downloads", "likes", "lastModified"])
-        found = list(found)
-        _fill_quantization(found)
+        found = [m for m in _find(query, limit) if m.library_name in LIBRARIES]
+        _fill_config(found)
         rows = []
         for m in found:
-            archs = (m.config or {}).get("architectures") or []
+            config = m.config or {}
+            archs = config.get("architectures") or []
             if archs and not any(a.endswith(("ForCausalLM", "ForConditionalGeneration")) for a in archs):
-                continue  # embedding / reranker heads can't chat
-            size = _weights_bytes(m.safetensors, m.config)
+                continue                     # embedding / reranker heads can't chat
+            if not config.get("model_type") or not runs(config):
+                continue
+            size = _weights_bytes(m.safetensors, config)
             if size:
                 _size_cache[m.id] = size
-            rows.append({"repo": m.id, "size_bytes": size, "downloads": m.downloads or 0,
-                         "likes": m.likes or 0,
-                         "splittable": splittable((m.config or {}).get("model_type"))})
+            rows.append({"repo": m.id, "size_bytes": size, "downloads": m.downloads or 0, "likes": m.likes or 0,
+                         "gated": bool(m.gated), "splittable": splittable(config["model_type"]),
+                         "memory_bytes": qwen4.guess_memory(size, config) if size and qwen4.is_qwen4(config) else size})
         _search_cache[key] = (time.time(), rows)
-    budget = hardware.gpu_budget_bytes()
-    local = {m["repo"] for m in list_local()}
-    return [{**r, "fit": fit(r["size_bytes"], budget), "downloaded": r["repo"] in local,
-             "downloading": r["repo"] in downloads.active} for r in rows]
+    return [{**r, **place(r["memory_bytes"], r["splittable"], macs)} for r in rows]
+
+
+_thinks: dict[str, bool] = {}
+
+
+def thinks(snapshot: Path) -> bool:
+    """Whether its thinking can be turned on and off, which shows in the chat template."""
+    key = str(snapshot)
+    if key not in _thinks:
+        _thinks[key] = False
+        for name in ("chat_template.jinja", "chat_template.json", "tokenizer_config.json"):
+            try:
+                _thinks[key] = _thinks[key] or "enable_thinking" in (snapshot / name).read_text()
+            except OSError:
+                pass
+    return _thinks[key]
 
 
 def list_local() -> list[dict]:
@@ -193,7 +250,7 @@ def list_local() -> list[dict]:
         memory = qwen4.memory_bytes(need) if need else size
         out.append({"repo": repo.repo_id, "size_bytes": size, "disk_bytes": repo.size_on_disk,
                     "memory_bytes": memory, "splittable": splittable(config.get("model_type")), "qwen4": need,
-                    "fit": fit(memory, budget), "path": str(rev.snapshot_path)})
+                    "fit": fit(memory, budget), "path": str(rev.snapshot_path), "thinks": thinks(rev.snapshot_path)})
     return sorted(out, key=lambda m: m["repo"].lower())
 
 
@@ -209,7 +266,7 @@ def _complete(snapshot: Path, names: set[str]) -> bool:
 
 
 def delete(repo: str) -> None:
-    for d in (_repo_dir(repo), qwen4.kept_at(repo)):
+    for d in (_repo_dir(checked(repo)), qwen4.kept_at(repo)):
         if d.exists():
             shutil.rmtree(d)
 
@@ -220,19 +277,21 @@ class Downloads:
         self.lock = threading.Lock()
 
     def start(self, repo: str) -> None:
+        checked(repo)
         with self.lock:
-            if repo in self.active:
+            if repo in self.active and self.active[repo]["state"] != "failed":
                 return
             self.active[repo] = {"repo": repo, "total": _size_cache.get(repo), "done": 0,
-                                 "state": "starting", "error": None, "proc": None}
+                                 "state": "starting", "error": None, "seconds_left": None, "proc": None}
         threading.Thread(target=self._run, args=(repo,), daemon=True).start()
 
     def cancel(self, repo: str) -> None:
         with self.lock:
             job = self.active.get(repo)
-        if job and job["proc"]:
+        if job and job["state"] in ("starting", "downloading"):
             job["state"] = "cancelled"
-            job["proc"].kill()
+            if job["proc"]:
+                job["proc"].kill()
 
     def snapshot(self) -> list[dict]:
         with self.lock:
@@ -241,29 +300,47 @@ class Downloads:
     def _run(self, repo: str) -> None:
         job = self.active[repo]
         try:
-            info = api.model_info(repo, files_metadata=True)
-            job["total"] = sum(s.size or 0 for s in info.siblings) or job["total"]
-            free = hardware.disk_free_bytes()
-            if job["total"] and job["total"] > free - 2 * 1024**3:
-                raise RuntimeError(f"Needs {job['total'] / 1e9:.1f} GB, {free / 1e9:.1f} GB free")
-            code = ("import sys; from huggingface_hub import snapshot_download;"
-                    "snapshot_download(sys.argv[1], allow_patterns=['*.json','*.safetensors','*.py',"
-                    "'*.model','*.tiktoken','*.txt','*.jinja'])")
-            proc = subprocess.Popen([sys.executable, "-c", code, repo],
+            parts = [(repo, None, WANTED)]
+            if extra := qwen4.drafter(_config(repo)):  # its helper, so the first start needs no internet
+                parts.append((*extra, DRAFTER_WANTED))
+            job["total"] = sum(s.size or 0 for name, revision, wanted in parts
+                               for s in api.model_info(name, revision=revision, files_metadata=True).siblings
+                               if any(fnmatch.fnmatch(s.rfilename, w) for w in wanted))
+
+            def done():
+                return min(job["total"], sum(_dir_bytes(_repo_dir(name) / "blobs") for name, _, _ in parts))
+            job["done"], free = done(), hardware.disk_free_bytes()
+            if (left := job["total"] - job["done"]) > free - 2 * 1024**3:
+                raise RuntimeError(f"Not enough space: it needs {left / 1e9:.1f} GB more and {free / 1e9:.1f} GB is free")
+            if job["state"] == "cancelled":
+                return
+            code = ("import json, sys; from huggingface_hub import snapshot_download\n"
+                    "for name, revision, wanted in json.loads(sys.argv[1]):\n"
+                    "    snapshot_download(name, revision=revision, allow_patterns=wanted)")
+            proc = subprocess.Popen([sys.executable, "-c", code, json.dumps(parts)],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-            job["proc"], job["state"] = proc, "downloading"
-            blobs = _repo_dir(repo) / "blobs"
+            job["proc"] = proc
+            if job["state"] == "cancelled":  # just now
+                proc.kill()
+                return
+            job["state"] = "downloading"
+            said: list[str] = []             # read all along: a full pipe would stop the download
+            threading.Thread(target=lambda: said.extend(proc.stderr), daemon=True).start()
+            subprocess.Popen(["caffeinate", "-i", "-w", str(proc.pid)])  # a big one takes longer than a Mac stays awake
+            seen = [(time.time(), job["done"])]
             while proc.poll() is None:
-                job["done"] = _dir_bytes(blobs)
                 time.sleep(0.5)
+                job["done"] = done()
+                seen = [*seen[-59:], (time.time(), job["done"])]
+                rate = (seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])
+                job["seconds_left"] = int((job["total"] - job["done"]) / rate) if rate > 0 and len(seen) > 10 else None
             if job["state"] == "cancelled":
                 return
             if proc.returncode != 0:
-                err = (proc.stderr.read() or "").strip().splitlines()
-                raise RuntimeError(err[-1] if err else f"exit {proc.returncode}")
-            job["done"], job["state"] = job["total"] or _dir_bytes(blobs), "done"
+                raise RuntimeError(_plain("".join(said), proc.returncode))
+            job["done"], job["state"] = job["total"], "done"
         except Exception as e:
-            job["state"], job["error"] = "failed", str(e)
+            job["state"], job["error"] = "failed", _plain(f"{type(e).__name__}: {e}")
         finally:
             time.sleep(1.5)  # let the UI see the final state before the row turns local
             with self.lock:
@@ -271,12 +348,32 @@ class Downloads:
                     del self.active[repo]
 
 
+def _config(repo: str) -> dict:
+    from huggingface_hub import hf_hub_download
+    return json.loads(Path(hf_hub_download(repo, "config.json")).read_text())
+
+
+def _plain(problem: str, code: int | None = None) -> str:
+    """What to tell a person when a download fails."""
+    if "GatedRepo" in problem:
+        return "Its maker wants you to accept their terms on huggingface.co first, and Pier can't sign in there yet"
+    if "RepositoryNotFound" in problem or "EntryNotFound" in problem:
+        return "Hugging Face doesn't have this model any more"
+    if any(x in problem for x in ("ConnectError", "ConnectTimeout", "ReadTimeout", "ConnectionError", "RemoteProtocolError", "NameResolution")):
+        return "Lost the connection to Hugging Face. Download it again to carry on where it stopped"
+    if "No space left" in problem:
+        return "This Mac's disk is full"
+    last = (problem.strip().splitlines() or [f"exit {code}"])[-1]
+    return last.removeprefix("RuntimeError: ")
+
+
 def _dir_bytes(path: Path) -> int:
     total = 0
     if path.exists():
         for f in path.iterdir():
             try:
-                total += f.stat().st_size
+                st = f.stat()
+                total += st.st_blocks * 512 if f.name.endswith(".incomplete") else st.st_size  # partial files can be sparse
             except FileNotFoundError:
                 pass
     return total

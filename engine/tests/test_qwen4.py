@@ -148,8 +148,10 @@ class Layers(unittest.TestCase):
             t = mx.concatenate([t, mx.zeros((per * 7 - len(t), t.shape[1]), t.dtype)])
             for i in range(7):
                 out[f"model.layers.1.ple.ple_embedding.ngram_embedding.shards.{i}.{part}"] = t[i * per:(i + 1) * per]
+        out["model.layers.1.ple.ple_embedding.ngram_embedding.weight_scale"] = mx.ones(1, mx.bfloat16)
+        out["mtp.hyper_connection_mixer.hc_norm.weight"] = mx.ones(4)
         with tempfile.TemporaryDirectory() as d:
-            save(d, {"language_model." + k: mx.contiguous(v) for k, v in out.items()})
+            save(d, {"language_model." * ("mtp" not in k) + k: mx.contiguous(v) for k, v in out.items()})
             args, words = text_args(CONFIG), self.ids[0].tolist()
             Given.rows = Grams(args, DiskTable(d, args))([], words)
             self.close(self.m.model.layers[1].ple.ple_embedding(self.ids), Given.rows, 1e-6)

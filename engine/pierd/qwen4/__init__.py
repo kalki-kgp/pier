@@ -32,7 +32,7 @@ FIRST_LAYERS = 2            # the n-gram layer is among these, and the main Mac 
 
 
 def is_qwen4(config: dict) -> bool:
-    return config.get("model_type") == "qwen4_moe"
+    return config.get("model_type") in ("qwen4_moe", "qwen4_exp")  # one architecture, two names
 
 
 _needs: dict[str, dict] = {}
@@ -63,6 +63,20 @@ def needs(folder: Path) -> dict:
         _needs[key] = {"layers": len(layers), "layer_bytes": max(layers.values(), default=0), "embed_bytes": embed,
                        "head_bytes": head, "table_bytes": table}
     return _needs[key]
+
+
+def guess_memory(size: int, config: dict) -> int:
+    """memory_bytes for a model that isn't downloaded: its size less the table, which stays on the SSD."""
+    args, packed = config.get("text_config") or config, config.get("quantization") or config.get("quantization_config") or {}
+    own = next((v for k, v in packed.items() if "ngram_embedding" in k and isinstance(v, dict)), packed)
+    each = own["bits"] / 8 + 4 / own.get("group_size", 64) if own.get("bits") else 2
+    table = args.get("ngram_vocab_size_base", 0) * args.get("ple_embed_dim", 0) * each
+    return int(size - table) + DRAFTER_BYTES if table < size else size
+
+
+def drafter(config: dict) -> tuple[str, str] | None:
+    args = config.get("text_config") or config
+    return DRAFTERS.get((args.get("hidden_size"), args.get("num_hidden_layers"))) if is_qwen4(config) else None
 
 
 def memory_bytes(need: dict) -> int:

@@ -152,7 +152,7 @@ class Stage(nn.Module):
 class DiskTable:
     """The quantized n-gram table, read row by row from the model files instead of held in memory."""
 
-    def __init__(self, folder, args, group=64):
+    def __init__(self, folder, args):
         folder, starts, found = Path(folder), None, {}
         names = json.loads((folder / "model.safetensors.index.json").read_text())["weight_map"]
         for name, file in names.items():
@@ -176,7 +176,8 @@ class DiskTable:
         self.per = shapes["weight"][0][0] if starts else None
         self.starts, self.heads = starts, len(starts) if starts else 1 + max(h for h, _ in self.at)
         self.parts = [(p, shapes[p][0][1], shapes[p][1]) for p in ("weight", "scales", "biases")]
-        self.group, self.bits = group, self.parts[0][1] * 32 // (self.parts[1][1] * group)
+        wide = args.ple_embed_dim // self.heads  # numbers per row; how they are packed differs between builds
+        self.group, self.bits = wide // self.parts[1][1], self.parts[0][1] * 32 // wide
         self.pool = ThreadPoolExecutor(16)
 
     def rows(self, rows):                    # rows: [B, S, heads] -> [B, S, heads * dim]
@@ -240,11 +241,16 @@ def text_args(config: dict):
 def read(folder, args):
     """The model's tensors under mlx-lm's names, lazy: nothing is read until it is used."""
     weights = {k: v for f in sorted(Path(folder).glob("*.safetensors")) for k, v in mx.load(str(f)).items()}
+    # Some builds bring a leftover scale of 1 for the n-gram table, which mlx-lm takes for another format.
+    if any(k.endswith("ngram_embedding.weight_scale") and v.astype(mx.float32).max().item() != 1 for k, v in weights.items()):
+        raise ValueError("This build of the model stores its n-gram table in a way Pier doesn't know")
+    # Some also bring mtp layers, which guess ahead too; DFlash 2 does that here.
+    weights = {k: v for k, v in weights.items() if not k.endswith("ngram_embedding.weight_scale") and "mtp" not in k.split(".")}
     if not any(k.startswith("model.layers.") for k in weights):  # mlx-vlm's layout: let mlx-lm convert it
         table = NGramEmbedding(args, ple_layer_index=0)
         layers = {i - 1: NS(ple=NS(ple_embedding=table)) for i in args.ple_layer_ids}
         weights = sanitize(NS(args=NS(text=args), model=NS(layers=layers)), weights)
-    return {k: v for k, v in weights.items() if "ngram_embedding" not in k}
+    return {k: v for k, v in weights.items() if "ngram_embedding" not in k}  # it stays on the SSD: DiskTable
 
 
 def pieces(weights, count):

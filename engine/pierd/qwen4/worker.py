@@ -25,7 +25,7 @@ import mlx.core as mx
 from huggingface_hub import snapshot_download
 from mlx_lm.tokenizer_utils import load as load_tokenizer
 
-from ..chat import ChatHandler
+from ..chat import ChatHandler, Speech
 from ..fetch import META, fetch
 from ..runtime import Cancelled, Runtime
 from . import DRAFTERS, FIRST_LAYERS, is_qwen4, kept_at
@@ -245,58 +245,6 @@ class Qwen4(Runtime):
             pass
         finally:
             self.active -= 1
-
-
-class Speech:
-    """Turns words into text for the client: thinking apart from the answer, cut at stop strings."""
-
-    def __init__(self, tok, ends, prompt, stops, stream):
-        self.tok, self.ends, self.s = tok, ends, stream
-        self.stops = [x for x in ([stops] if isinstance(stops, str) else stops or []) if x]
-        self.open, self.shut = (tok.convert_tokens_to_ids(t) if tok.has_thinking else None
-                                for t in ("<think>", "</think>"))
-        last = next((w for w in reversed(prompt) if w in (self.open, self.shut) and w is not None), None)
-        self.thinking = last is not None and last == self.open
-        self.text, self.sent, self.cut, self.reason = "", 0, False, "length"
-        self.d = tok.detokenizer
-        self.d.reset()
-
-    def add(self, words) -> bool:
-        for w in words:
-            if w in self.ends:
-                self.reason = "stop"
-                break
-            if w is not None and w in (self.open, self.shut):
-                self._flush(final=True)
-                self.thinking = w == self.open
-                self.text, self.sent = "", 0
-                self.d.reset()
-                continue
-            self.d.add_token(w)
-        return self._flush() or self.s.cancelled
-
-    def _flush(self, final=False) -> bool:
-        if final:
-            self.d.finalize()
-        self.text += self.d.last_segment
-        if self.thinking:
-            self.s.put(self.text[self.sent:], "reasoning")
-            self.sent = len(self.text)
-            return False
-        hit = min((i for x in self.stops if (i := self.text.find(x)) >= 0), default=None)
-        if hit is not None:
-            self.s.put(self.text[self.sent:hit])
-            self.sent, self.cut, self.reason = max(self.sent, hit), True, "stop"
-            return True
-        # Hold back an ending that could be the start of a stop string.
-        held = 0 if final else max((n for x in self.stops for n in range(1, len(x)) if self.text.endswith(x[:n])), default=0)
-        self.s.put(self.text[self.sent:len(self.text) - held])
-        self.sent = max(self.sent, len(self.text) - held)
-        return False
-
-    def close(self):
-        if not self.cut:
-            self._flush(final=True)
 
 
 def main_mac(repo: str, count: int):

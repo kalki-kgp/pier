@@ -33,6 +33,7 @@ class Node:
         self.cluster.link, self.cluster.peers = self.link, self.peers
         self.cluster.pair_key = self.pairing.key
         self.theirs: dict[str, tuple[float, list]] = {}  # paired Mac's id -> when asked, its models
+        self.getting: dict[str, set] = {}    # paired Mac's id -> what it was downloading a moment ago
         self.asked: str | None = None        # the paired Mac this one last asked to serve something
 
     def peers(self) -> list[dict]:
@@ -53,7 +54,9 @@ class Node:
         have, out = {m["repo"] for m in mine}, mine
         for p in self.partners():
             asked, theirs = self.theirs.get(p["id"], (0, []))
-            if time.time() - asked > 10:
+            before, now = self.getting.get(p["id"], set()), {d["repo"] for d in p["info"].get("downloads") or []}
+            self.getting[p["id"]] = now
+            if time.time() - asked > 10 or before - now:  # a download over there has just ended
                 self.theirs[p["id"]] = (time.time(), theirs)
                 threading.Thread(target=self._ask_models, args=(p,), daemon=True).start()
             for m in theirs:
@@ -67,6 +70,35 @@ class Node:
             self.theirs[peer["id"]] = (time.time(), self.ask(peer, "models", 10)["models"])
         except Exception:
             pass  # an older Pier, or not there right now
+
+    def macs(self) -> list[dict]:
+        """This Mac and the paired ones, as models.place wants them."""
+        mine = hardware.static_info()
+        return [{"id": self.id, "name": self.name_override or mine["name"], "budget": hardware.gpu_budget_bytes(),
+                 "speed": hardware.bandwidth(mine["chip"])}] + \
+               [{"id": p["id"], "name": p["info"]["name"], "budget": p["info"]["gpu_budget_bytes"],
+                 "speed": hardware.bandwidth(p["info"]["chip"])} for p in self.partners() if p["link"] != "same"]
+
+    def on_mac(self, mac: str | None, op: str, repo: str):
+        """Download, cancel or delete a model: here, or on the paired Mac with this id."""
+        models.checked(repo)
+        if mac and mac != self.id:
+            peer = next((p for p in self.partners() if p["id"] == mac), None)
+            if not peer:
+                raise LookupError("That Mac isn't here right now")
+            self.ask(peer, op, 20, repo=repo)
+            self.theirs.pop(mac, None)
+            self.discovery.refresh(peer)
+        elif op == "download":
+            models.downloads.start(repo)
+        elif op == "cancel":
+            models.downloads.cancel(repo)
+            models.dismiss_failed(repo)
+        else:
+            rt = self.status()["runtime"]
+            if rt["repo"] == repo and rt["state"] in ("ready", "loading"):
+                raise ValueError("Stop it first")
+            models.delete(repo)
 
     def load(self, repo: str, spread: bool = False):
         """Serve this model the best way these Macs can. `spread`: across Macs even if one would do."""
@@ -155,6 +187,8 @@ class Node:
         elif op == "stop":
             self.cluster.stop()
             self.runtime.unload()
+        elif op in ("download", "cancel", "delete"):
+            self.on_mac(None, op, msg["repo"])
         elif op != "ping":
             raise RuntimeError(f"Unknown request {op}")
         return None
@@ -175,6 +209,8 @@ class Node:
             "role": cl["role"] if cl else None,
             "layers": cl["layers"] if cl else None,
             "progress": cl["progress"] if cl else None,
+            "disk_free_bytes": hardware.disk_free_bytes(),
+            "downloads": models.downloads.snapshot(),
             "serving": self._serving(cl),
         }
 
@@ -224,7 +260,8 @@ class Node:
             "unreachable": self.discovery.unreachable() if self.discovery else [],
             "cluster": {"nodes": 1 + len(reachable), "machines": 1 + len(others), "memory_bytes": cluster_mem,
                         "memory_used_bytes": cluster_used},
-            "downloads": models.downloads.snapshot(),
+            "downloads": info["downloads"] + [{**d, "on": p["info"]["name"], "on_id": p["id"]} for p in others
+                                              if p["paired"] for d in p["info"].get("downloads") or []],
             "pairing": self.pairing.snapshot(),
         }
 
@@ -293,7 +330,7 @@ def make_handler(node: Node):
                 if url.path == "/pier/models/local":
                     return self._json(200, node.models())
                 if url.path == "/pier/models/search":
-                    return self._json(200, models.search(q.get("q", ""), int(q.get("limit", 40))))
+                    return self._json(200, models.search(q.get("q", ""), node.macs()))
                 if url.path in ("/v1/models", "/models"):
                     # Only what is being served. (mlx-lm's own list has every model on disk, and
                     # asking for one of those would swap the split model out.)
@@ -353,16 +390,8 @@ def make_handler(node: Node):
                     node.load(repo)
                 elif path in ("/pier/unload", "/pier/cluster/stop"):
                     node.stop()
-                elif path == "/pier/models/download":
-                    models.downloads.start(repo)
-                elif path == "/pier/models/cancel":
-                    models.downloads.cancel(repo)
-                    models.dismiss_failed(repo)
-                elif path == "/pier/models/delete":
-                    rt = node.status()["runtime"]
-                    if rt["repo"] == repo and rt["state"] in ("ready", "loading"):
-                        return self._error(409, "Stop it first")
-                    models.delete(repo)
+                elif path in ("/pier/models/download", "/pier/models/cancel", "/pier/models/delete"):
+                    node.on_mac(body.get("mac"), path.rsplit("/", 1)[1], repo)
                 else:
                     return self._error(404, f"No route {path}")
                 self._json(200, {"ok": True})
