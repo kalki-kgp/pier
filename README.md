@@ -53,11 +53,13 @@ Stop only the test node: `lsof -ti tcp:52501 -sTCP:LISTEN | xargs kill`
 The bubble button or ⌘N opens a chat with the running model, wherever it runs. Return sends, Shift+Return makes a new line. **Think** lets models that can do so reason first; the reasoning folds away above the answer. Chats are saved only on this Mac, in `~/Library/Application Support/Pier/chats`.
 
 ## More than one Mac
-1. Open Pier on both Macs. A cable between them is best. A plain USB-C charging cable works (macOS makes a direct network over it, about 1 ms away); Wi-Fi works too, but is much less steady.
-2. Click **Pair** on the link between the Macs and check that both show the same 6-digit code.
-3. Choose a model and press play. The list has the models of both Macs, and Pier decides where to run it: on one Mac if it fits there, across both if it doesn't. A model that fits your fastest Mac is faster there alone.
+1. Open Pier on every Mac. A cable between two of them is best. A plain USB-C charging cable works (macOS makes a direct network over it, about 1 ms away); Wi-Fi works too, but is much less steady.
+2. Click **Pair** on the link between two Macs and check that both show the same 6-digit code. With three or more, pair each one with the Mac you start from, and put them all on the same network: they also talk to each other. To start from any of them, pair them all with each other.
+3. Choose a model and press play. The list has the models of all your Macs, and Pier decides where to run it: on one Mac if it fits there, across several if it doesn't. A model that fits your fastest Mac is faster there alone.
 
-You can start, stop and use a model from either Mac. `/v1` on both reaches it.
+You can start, stop and use a model from any paired Mac, and `/v1` reaches it from there.
+
+More than two Macs share an ordinary model by taking turns, which adds room, not speed. Tested so far with three and four simulated Macs on one machine, and with two real ones. Qwen4 uses two at most: of the paired Macs with enough room, the best connected one.
 
 ### Qwen4
 Qwen4 has its own engine (`pierd/qwen4`), on one Mac or two:

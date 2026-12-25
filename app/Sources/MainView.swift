@@ -110,7 +110,7 @@ struct ModelMenu: View {
                     ForEach(shelf.models) { model in
                         LocalModelItem(model: model, isChecked: model.repo == engine.selectedRepo,
                                        needsCluster: model.fit == "too_big"
-                                           && engine.fitsCluster(model.memoryBytes, splittable: model.splittable)) {
+                                           && engine.fitsCluster(model)) {
                             engine.select(model.repo)
                         }
                     }
@@ -443,8 +443,9 @@ struct Inspector: View {
             ChromeTextButton(symbol: "stop.fill", title: "Stop split", help: "Stop serving across Macs") { engine.stop() }
         } else if s.split == nil, s.hasPeers, let selected {
             if selected.splittable {
-                ChromeTextButton(symbol: "square.split.2x1", title: "Split across \(1 + s.partners.count) Macs",
-                                 help: "Run \(Fmt.modelName(selected.repo)) with its layers spread over every Mac") {
+                let macs = min(1 + s.partners.count, selected.mostMacs ?? .max)
+                ChromeTextButton(symbol: "square.split.2x1", title: "Split across \(macs) Macs",
+                                 help: "Run \(Fmt.modelName(selected.repo)) with its layers spread over \(macs) Macs") {
                     engine.startSplit()
                 }
             } else {

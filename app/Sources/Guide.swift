@@ -35,7 +35,7 @@ struct Guide: View {
     }
 
     private var hasModel: Bool {
-        engine.local.contains { $0.fit != "too_big" || engine.fitsCluster($0.memoryBytes, splittable: $0.splittable) }
+        engine.local.contains { $0.fit != "too_big" || engine.fitsCluster($0) }
     }
     private var hasChatted: Bool { !chat.saved.isEmpty || !chat.current.messages.isEmpty }
 

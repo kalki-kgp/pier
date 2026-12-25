@@ -1,6 +1,7 @@
 """HTTP: the OpenAI-compatible API (/v1/*) for anyone on the network, and the control API
 (/pier/*) the app uses. Anything that changes state only answers to this Mac."""
 
+import contextlib
 import http.client
 import ipaddress
 import json
@@ -44,9 +45,10 @@ class Node:
         return [p for p in self.peers() if p.get("reachable") and p["paired"]]
 
     def wait_for_partners(self, seconds: float = 10) -> list[dict]:
-        """The same, but a paired Mac whose Pier has only just started gets a moment to show up."""
-        until = time.time() + seconds
-        while not (found := self.partners()) and self.pairing.keys and time.time() < until:
+        """The same, but a paired Mac whose Pier has only just started gets a moment to show up. Right after
+        this one starts it waits for all of them, or a split would leave out the Mac that shows up second."""
+        until, everyone = time.time() + seconds, STARTED + seconds
+        while len(found := self.partners()) < len(self.pairing.keys) and time.time() < (everyone if found else until):
             time.sleep(0.3)
         return found
 
@@ -492,11 +494,11 @@ def make_handler(node: Node):
                     stats["tokens_out"] += tokens
                     if chunks > 4 and tokens > 8 and last > first:
                         stats["last_tps"] = (tokens - 1) / (last - first)
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException):  # also a shard that closed without a word
                 if not sent:
-                    self._error(502, problem(), "server_error")
+                    time.sleep(0.5)                       # the reason arrives a moment after the connection drops
+                    with contextlib.suppress(OSError):    # or it was the client who left
+                        self._error(502, problem(), "server_error")
             finally:
                 conn.close()
 

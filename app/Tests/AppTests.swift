@@ -14,10 +14,27 @@ struct AppTests {
     @MainActor static func main() async throws {
         markdown()
         formulas()
+        try sharing()
         try await conversation()
         try await updates()
         print(failed == 0 ? "All app tests passed" : "\(failed) failed")
         exit(failed == 0 ? 0 : 1)
+    }
+
+    /// How much memory a model can count on when only some of the Macs can share it.
+    static func sharing() throws {
+        func node(_ id: String, _ gb: Int) -> String {
+            "{\"id\":\"\(id)\",\"port\":1,\"name\":\"\(id)\",\"host\":\"h\",\"modelId\":\"m\",\"kind\":\"laptop\",\"chip\":\"Apple M1\",\"cpuCores\":8,\"memoryBytes\":0,\"diskBytes\":0,\"thunderbolt\":[],\"memoryUsedBytes\":0,\"gpuBudgetBytes\":\(gb),\"modelState\":\"idle\"}"
+        }
+        func peer(_ id: String, _ gb: Int, paired: Bool = true) throws -> Peer {
+            try JSONDecoder().decode(Peer.self, from: Data("{\"id\":\"\(id)\",\"ip\":\"\",\"port\":1,\"link\":\"usb\",\"paired\":\(paired),\"info\":\(node(id, gb))}".utf8))
+        }
+        let me = try JSONDecoder().decode(NodeInfo.self, from: Data(node("a", 12).utf8))
+        let others = [try peer("b", 12), try peer("c", 27), try peer("d", 99, paired: false)].filter(\.paired)
+        check(Status.budget(me, others, most: nil, owner: nil), 51, "any number of Macs")
+        check(Status.budget(me, others, most: 2, owner: nil), 39, "two at most: the biggest helps")
+        check(Status.budget(me, others, most: 2, owner: "b"), 24, "two at most: the one that has it takes part")
+        check(Status.budget(me, [], most: 2, owner: nil), 12, "alone")
     }
 
     static func markdown() {

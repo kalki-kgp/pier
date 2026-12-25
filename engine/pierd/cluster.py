@@ -144,15 +144,24 @@ class Cluster:
     # ---- coordinator side
 
     def start_qwen4(self, repo: str, need: dict, peers: list[dict], spread: bool = False):
-        """On this Mac alone when the model fits, else with the paired Mac that has most to offer."""
-        helper = max((p for p in peers if p["link"] != "same"), default=None,
-                     key=lambda p: (-net.RANK[p["link"]], p["info"]["free_budget_bytes"]))
+        """On this Mac alone when the model fits, else with one paired Mac: the best connected one that has
+        the room, and of those the one with most to offer."""
+        helpers = sorted((p for p in peers if p["link"] != "same"),
+                         key=lambda p: (net.RANK[p["link"]], -p["info"]["free_budget_bytes"]))
         self.stop()                          # what runs now gives its memory back first
-        me = hardware.static_info()
-        take = qwen4.plan(need, {"free": hardware.free_budget_bytes(), "budget": hardware.gpu_budget_bytes(),
-                                 "speed": hardware.bandwidth(me["chip"])},
-                          helper and {"free": helper["info"]["free_budget_bytes"], "speed": hardware.bandwidth(helper["info"]["chip"]),
-                                      "budget": helper["info"]["gpu_budget_bytes"]}, spread)
+        me = {"free": hardware.free_budget_bytes(), "budget": hardware.gpu_budget_bytes(),
+              "speed": hardware.bandwidth(hardware.static_info()["chip"])}
+        problem = None
+        for helper in helpers or [None]:
+            try:
+                take = qwen4.plan(need, me, helper and {
+                    "free": helper["info"]["free_budget_bytes"], "budget": helper["info"]["gpu_budget_bytes"],
+                    "speed": hardware.bandwidth(helper["info"]["chip"])}, spread)
+                break
+            except RuntimeError as e:        # too big for these two
+                problem = problem or e
+        else:
+            raise problem
         self._enlist(repo, [helper] if take else [], [need["layers"] - take, take] if take else [need["layers"]], "qwen4")
 
     def start(self, repo: str, peers: list[dict]):
