@@ -1,0 +1,8 @@
+front ready: layers 0-7, 4.6 GB, port 52800
+first choices: [(' is', 0.0), (' sets', 0.163), (' defines', 0.166), (' loads', 1.011), (' imports', 1.097), (' converts', 1.45)] (points behind the first)
+M5 again                : typical score change 0.0000, largest 0.000, picks ' is', top six now [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+M5 + noise 1e-6 (#1)    : typical score change 0.0019, largest 0.025, picks ' is', top six now [0.001, 0.001, 0.002, -0.003, 0.001, -0.001]
+M5 + noise 1e-6 (#2)    : typical score change 0.0001, largest 0.002, picks ' is', top six now [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+M5 + noise 1e-6 (#3)    : typical score change 0.0019, largest 0.025, picks ' is', top six now [0.001, 0.001, 0.002, -0.003, 0.001, -0.001]
+M1 reads the prompt     : typical score change 0.1673, largest 2.535, picks ' defines', top six now [0.554, 0.072, 0.789, 0.692, 0.489, 0.431]
+FINISHED 04:01:45

@@ -1,0 +1,15 @@
+front ready: layers 0-9, 7.6 GB, port 52800
+warm  100 words    6s:  21.2 tok/s | ms a round: draft 9, table 11.9, M5 waits 16, M5 works 39 | breaks 38/62
+warm  200 words   10s:  21.5 tok/s | ms a round: draft 9, table 12.1, M5 waits 17, M5 works 40 | breaks 40/60
+warm  301 words   15s:  21.1 tok/s | ms a round: draft 9, table 11.8, M5 waits 16, M5 works 39 | breaks 40/63
+warm  401 words   20s:  21.0 tok/s | ms a round: draft 9, table 12.0, M5 waits 16, M5 works 39 | breaks 40/62
+warm  500 words   25s:  20.3 tok/s | ms a round: draft 9, table 12.0, M5 waits 16, M5 works 39 | breaks 42/65
+warm  600 words   29s:  21.5 tok/s | ms a round: draft 9, table 12.9, M5 waits 12, M5 works 39 | breaks 31/63
+warm  700 words   34s:  22.7 tok/s | ms a round: draft 9, table 13.0, M5 waits 11, M5 works 40 | breaks 27/60
+warm: whole answer 21.3 tok/s, 700 words
+rest  100 words    5s:  22.9 tok/s | ms a round: draft 8, table 7.6, M5 waits 17, M5 works 37 | breaks 38/62
+rest  200 words   10s:  22.8 tok/s | ms a round: draft 9, table 7.6, M5 waits 18, M5 works 38 | breaks 40/60
+rest  301 words   14s:  22.7 tok/s | ms a round: draft 8, table 7.3, M5 waits 17, M5 works 37 | breaks 40/63
+rest  401 words   19s:  22.5 tok/s | ms a round: draft 8, table 7.5, M5 waits 18, M5 works 38 | breaks 40/62
+rest  500 words   23s:  21.7 tok/s | ms a round: draft 8, table 7.3, M5 waits 18, M5 works 37 | breaks 42/65
+rest  600 words   27s:  23.4 tok/s | ms a round: draft 9, table 8.1, M5 waits 13, M5 works 38 | breaks 31/63

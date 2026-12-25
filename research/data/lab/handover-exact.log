@@ -1,0 +1,9 @@
+front ready: layers 0-7, 4.6 GB, port 52800
+M5 alone, 512               : same 24 words
+M5 alone, 256               : same 24 words
+M5 handover to itself, 512  : same 24 words
+M5 handover to itself, 256  : same 24 words
+M1 reads + handover, 512    : splits at word 3: ' is' vs ' defines'; lead there 0.1628, runner-up is NOT the word it took
+normal lead: 1.87 | smallest leads: [0.027, 0.099, 0.163, 0.17]
+text: 'The code above is a benchmarking script for the MLX library, which allows users to load and run language models,'
+FINISHED 03:59:31

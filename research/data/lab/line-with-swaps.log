@@ -1,0 +1,23 @@
+front ready: layers 0-7, 4.1 GB, port 52800
+[   4s] loaded, 8 layers there, 32 here, 16.3 GB here
+[   8s] code  line of 1:  31.7 tok/s | 1.00 words a round | ms: draft 6, M1 works 18, M5 waits 2, M5 works 22 | line broke 17/119, swapped 0 | doubted groups wrong 0/0, others wrong 0/118
+[  12s] code  line of 2:  38.3 tok/s | 1.85 words a round | ms: draft 7, M1 works 29, M5 waits 8, M5 works 32 | line broke 18/65, swapped 0 | doubted groups wrong 5/6, others wrong 5/58
+[  17s] code  line of 3:  30.8 tok/s | 2.35 words a round | ms: draft 8, M1 works 47, M5 waits 18, M5 works 46 | line broke 26/51, swapped 0 | doubted groups wrong 10/10, others wrong 10/40
+[  20s] code  swap of 2:  41.0 tok/s | 1.85 words a round | ms: draft 7, M1 works 28, M5 waits 6, M5 works 31 | line broke 15/65, swapped 5 | doubted groups wrong 0/0, others wrong 5/64
+[  24s] code  swap of 3:  36.2 tok/s | 2.26 words a round | ms: draft 8, M1 works 42, M5 waits 13, M5 works 39 | line broke 19/53, swapped 12 | doubted groups wrong 0/0, others wrong 10/52
+[  29s] maths line of 1:  31.6 tok/s | 1.00 words a round | ms: draft 6, M1 works 17, M5 waits 2, M5 works 23 | line broke 10/119, swapped 0 | doubted groups wrong 0/0, others wrong 0/118
+[  33s] maths line of 2:  40.2 tok/s | 1.88 words a round | ms: draft 6, M1 works 29, M5 waits 7, M5 works 31 | line broke 18/64, swapped 0 | doubted groups wrong 4/6, others wrong 4/57
+[  37s] maths line of 3:  38.3 tok/s | 2.59 words a round | ms: draft 8, M1 works 42, M5 waits 12, M5 works 44 | line broke 16/46, swapped 0 | doubted groups wrong 6/7, others wrong 7/38
+[  41s] maths swap of 2:  44.1 tok/s | 1.86 words a round | ms: draft 6, M1 works 27, M5 waits 5, M5 works 29 | line broke 12/64, swapped 8 | doubted groups wrong 0/0, others wrong 1/63
+[  44s] maths swap of 3:  41.0 tok/s | 2.48 words a round | ms: draft 8, M1 works 39, M5 waits 10, M5 works 39 | line broke 14/48, swapped 10 | doubted groups wrong 0/0, others wrong 6/47
+[  49s] chat  line of 1:  28.3 tok/s | 1.00 words a round | ms: draft 6, M1 works 21, M5 waits 5, M5 works 22 | line broke 41/119, swapped 0 | doubted groups wrong 0/0, others wrong 0/118
+[  54s] chat  line of 2:  25.1 tok/s | 1.62 words a round | ms: draft 7, M1 works 38, M5 waits 17, M5 works 37 | line broke 49/74, swapped 0 | doubted groups wrong 9/9, others wrong 19/64
+[  61s] chat  line of 3:  19.5 tok/s | 1.86 words a round | ms: draft 8, M1 works 59, M5 waits 31, M5 works 51 | line broke 54/64, swapped 0 | doubted groups wrong 6/6, others wrong 41/57
+[  66s] chat  swap of 2:  28.4 tok/s | 1.56 words a round | ms: draft 7, M1 works 35, M5 waits 12, M5 works 32 | line broke 40/77, swapped 17 | doubted groups wrong 0/0, others wrong 17/76
+[  72s] chat  swap of 3:  22.8 tok/s | 1.95 words a round | ms: draft 8, M1 works 55, M5 waits 26, M5 works 46 | line broke 47/62, swapped 10 | doubted groups wrong 0/0, others wrong 33/61
+[  72s] line of 1: average 30.5 tok/s
+[  72s] line of 2: average 34.5 tok/s
+[  72s] line of 3: average 29.5 tok/s
+[  72s] swap of 2: average 37.8 tok/s
+[  72s] swap of 3: average 33.3 tok/s
+FINISHED 04:16:30

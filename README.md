@@ -70,6 +70,8 @@ Measured with a MacBook Air M5 (32 GB) and a MacBook Air M1 (16 GB) on a USB-C c
 
 Limits: a conversation can be 32,768 tokens long, and two Macs at most.
 
+How it was built and measured, with the raw logs: [research](research/README.md).
+
 ### Other models
 These take turns on every token, so splitting makes room and not speed.
 - This Mac becomes rank 0 and runs the last layers. Paired Macs run `pierd.shard` as the later ranks, on the earlier layers.

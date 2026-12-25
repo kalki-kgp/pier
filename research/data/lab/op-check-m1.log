@@ -1,0 +1,6 @@
+Apple M1
+  1 words: matmul 0.00009%  4-bit matmul 0.00004%  expert matmul 0.00004%  conv 0.00001%  rms norm 0.00000%  sigmoid 0.00000%
+  4 words: matmul 0.00008%  4-bit matmul 0.00005%  expert matmul 0.00004%  conv 0.00001%  rms norm 0.00001%  sigmoid 0.00000%
+ 16 words: matmul 0.00008%  4-bit matmul 0.00005%  expert matmul 0.00004%  conv 0.00001%  rms norm 0.00000%  sigmoid 0.00000%
+ 64 words: matmul 0.00008%  4-bit matmul 0.00005%  expert matmul 0.00004%  conv 0.00001%  rms norm 0.00001%  sigmoid 0.00000%
+256 words: matmul 0.00000%  4-bit matmul 0.00008%  expert matmul 0.00004%  conv 0.00001%  rms norm 0.00001%  sigmoid 0.00000%

@@ -1,0 +1,36 @@
+[  1.3s] engine up
+[  1.3s] starting 0/0 MB, left None, says None
+[  4.6s] downloading 2/351 MB, left None, says None
+[  7.9s] downloading 6/351 MB, left None, says None
+[ 11.1s] downloading 6/351 MB, left None, says None
+[ 14.3s] downloading 16/351 MB, left 257, says None
+[ 17.6s] downloading 16/351 MB, left 321, says None
+[ 20.9s] downloading 16/351 MB, left 390, says None
+[ 24.1s] downloading 21/351 MB, left 375, says None
+[ 27.3s] downloading 27/351 MB, left 320, says None
+[ 30.6s] downloading 32/351 MB, left 282, says None
+[ 33.8s] downloading 38/351 MB, left 255, says None
+[ 37.0s] downloading 41/351 MB, left 263, says None
+[ 40.2s] downloading 43/351 MB, left 248, says None
+[ 43.3s] downloading 48/351 MB, left 228, says None
+[ 46.4s] downloading 53/351 MB, left 245, says None
+[ 49.6s] downloading 58/351 MB, left 212, says None
+[ 52.7s] downloading 64/351 MB, left 188, says None
+[ 55.9s] downloading 67/351 MB, left 198, says None
+[ 59.0s] downloading 69/351 MB, left 213, says None
+[ 60.4s] CUT at downloading 71/351 MB, left 219, says None
+[ 62.2s] downloading 72/351 MB, left 226, says None
+[ 65.3s] downloading 72/351 MB, left 252, says None
+[ 68.5s] downloading 72/351 MB, left 281, says None
+[ 71.6s] downloading 72/351 MB, left 316, says None
+[ 74.8s] downloading 72/351 MB, left 392, says None
+[ 75.5s] back; it said downloading 72/351 MB, left 408, says None
+[ 78.0s] downloading 72/351 MB, left 503, says None
+[ 81.1s] downloading 72/351 MB, left 717, says None
+[ 84.3s] downloading 72/351 MB, left 1179, says None
+[ 87.4s] downloading 72/351 MB, left 1772, says None
+[ 90.6s] downloading 72/351 MB, left 8512, says None
+[ 93.7s] downloading 72/351 MB, left None, says None
+[ 96.9s] downloading 72/351 MB, left None, says None
+[100.0s] downloading 72/351 MB, left 18889, says None
+[100.3s] files: ['.locks', 'CACHEDIR.TAG', 'blobs', 'models--mlx-community--Qwen3-0.6B-4bit'] leftover halves: ['SCRATCH/cuthub/models--mlx-community--Qwen3-0.6B-4bit/blobs/392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2.f09da81b.incomplete']

@@ -1,0 +1,10 @@
+front ready: layers 0-7, 4.6 GB, port 52800
+pieces of 256, words 0-256: M1 differs by 0.0001% (type float32 / float32)
+pieces of 256, words 256-512: M1 differs by 0.0729% (type float32 / float32)
+pieces of 256, words 512-768: M1 differs by 0.0002% (type float32 / float32)
+pieces of 256, words 768-1000: M1 differs by 0.0002% (type float32 / float32)
+  memory handed over: 0.000% 0.001% 0.000% 0.001% 0.000% 0.000% 0.001% 0.001% 0.000% 0.000% 0.246% 0.000% 0.001% 0.000% 0.001% 0.000% 0.001% 0.000% 0.000% 0.000% 0.118%
+pieces of 512, words 0-512: M1 differs by 0.0001% (type float32 / float32)
+pieces of 512, words 512-1000: M1 differs by 0.0002% (type float32 / float32)
+  memory handed over: 0.000% 0.001% 0.000% 0.001% 0.000% 0.000% 0.001% 0.001% 0.000% 0.000% 0.246% 0.000% 0.001% 0.000% 0.001% 0.000% 0.001% 0.000% 0.000% 0.000% 0.118%
+FINISHED 03:57:30

@@ -1,0 +1,10 @@
+code   30.8 tokens/s, first word after 0.77 s, 120 tokens, ended: length | '```python\nimport re\nfrom typing import Union\n\n\ndef iso8601_duration_to'
+maths  35.7 tokens/s, first word after 1.09 s, 120 tokens, ended: length | '# Train Catch-Up Problem\n\n## Given Information\n- **Train 1:** Departs '
+chat   25.4 tokens/s, first word after 0.63 s, 120 tokens, ended: length | '# Bringing It Up Without Starting a Fight\n\n## Set the Right Tone\n\n- **'
+average 30.6 tokens/s
+ 19.9 tokens/s, first word after 0.87 s, prompt 63 | 'Hi Biscuit! 🐾 You sound like a lovely little lady at 4.2 kg. Give her some gentle scritches from me!'
+ 26.7 tokens/s, first word after 0.92 s, prompt 126 | "5% of 4.2 kg = 0.05 × 4200 g = **210 grams per day**.\n\n(Though that's quite a lot — double-check with your vet, as typical cats usually need around 1–2% of body weight daily.)"
+ 39.5 tokens/s, first word after 1.32 s, prompt 216 | "Your cat's name is **Biscuit**, and she weighs **4.2 kg**."
+thinking 14 characters: '17 * 23 = 391.' | answer '391' | 37.0 tokens/s, ended: stop
+stop at 12: '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, ' stop
+seeds 5, 5, 6: ['**Tranquility Roast** — a cozy lunar café where the espresso is dark and the Sea of Tranquility is your view.', '**Tranquility Roast** — a cozy lunar café where the espresso is dark and the Sea of Tranquility is your view.', 'Tranquility Beans'] same

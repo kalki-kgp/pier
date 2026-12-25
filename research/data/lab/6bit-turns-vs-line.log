@@ -1,0 +1,14 @@
+front ready: layers 0-9, 7.6 GB, port 52800
+[   5s] loaded, 10 layers there, 30 here, 22.5 GB here
+[  11s] code  turns of 4:  22.1 tok/s | 2.70 words a round | ms: draft 9, M1 works 49, M5 waits 57, M5 works 57
+[  16s] code  swap of 2:  27.9 tok/s | 1.72 words a round | ms: draft 9, M1 works 29, M5 waits 7, M5 works 40 | line broke 17/69, swapped 9 | doubted groups wrong 0/0, others wrong 9/68
+[  16s]   it says: '```python\nimport re\nfrom typing import Union\n\n\ndef iso8601_duration_to_seconds(duration: str) -> Union[int, float]:\n    """\n    Parse an ISO 8601 duration string and convert it to seconds.\n\n    Supports formats like:\n        P3D  '
+[  22s] maths turns of 4:  27.3 tok/s | 3.33 words a round | ms: draft 9, M1 works 48, M5 waits 57, M5 works 57
+[  27s] maths swap of 2:  28.8 tok/s | 1.83 words a round | ms: draft 10, M1 works 29, M5 waits 7, M5 works 43 | line broke 14/65, swapped 6 | doubted groups wrong 0/0, others wrong 4/64
+[  27s]   it says: '# Train Catch-Up Problem\n\n## Given Information\n- **Train 1:** Departs at 09:10, speed = 72 km/h\n- **Train 2:** Departs at 09:40, speed = 96 km/h, same track and direction\n\n---\n\n## Step 1: Find the head start of Train 1\n\nThe time g'
+[  34s] chat  turns of 4:  19.9 tok/s | 2.55 words a round | ms: draft 9, M1 works 50, M5 waits 60, M5 works 59
+[  40s] chat  swap of 2:  21.1 tok/s | 1.59 words a round | ms: draft 10, M1 works 29, M5 waits 16, M5 works 41 | line broke 43/75, swapped 13 | doubted groups wrong 0/0, others wrong 18/74
+[  40s]   it says: '# Bringing It Up Without Conflict\n\n## Start with the right mindset\n- Assume there might be a reason you don\'t know about (stress, energy, something personal)\n- Aim for **curiosity**, not accusation\n\n## Use "I" statements\nInstead o'
+[  40s] turns of 4: average 23.1 tok/s
+[  40s] swap of 2: average 26.0 tok/s
+FINISHED 04:56:29

@@ -1,0 +1,249 @@
+[00:16] #1 chat    1747 chars, 32 tok/s, first word 0.5 s | 0 problems, 59 min left
+[00:17] #2 think      3 chars, 45 tok/s, first word 0.4 s | 0 problems, 59 min left
+[00:22] #3 chat     257 chars, 25 tok/s, first word 2.5 s | 0 problems, 59 min left
+[00:23] #4 stop      89 chars | 0 problems, 59 min left
+[00:26] #5 chat     314 chars, 50 tok/s, first word 1.1 s | 0 problems, 59 min left
+[00:34] #6 chat     922 chars, 35 tok/s, first word 1.0 s | 0 problems, 59 min left
+[00:38] #7 chat     322 chars, 27 tok/s, first word 1.4 s | 0 problems, 59 min left
+[00:39] #8 two        5 chars | 0 problems, 59 min left
+[00:40] #9 think      3 chars, 34 tok/s, first word 0.5 s | 0 problems, 59 min left
+[00:41] #10 sum        3 chars, first word 0.5 s | 0 problems, 59 min left
+[00:42] #11 two        5 chars | 0 problems, 59 min left
+[00:49] #12 chat     317 chars, 29 tok/s, first word 4.6 s | 0 problems, 59 min left
+[00:53] #13 chat     330 chars, 25 tok/s, first word 0.9 s | 0 problems, 59 min left
+[00:54] #14 sum        4 chars, first word 0.4 s | 0 problems, 59 min left
+[00:55] #15 think      3 chars, 38 tok/s, first word 0.5 s | 0 problems, 59 min left
+[00:55] #16 sum        3 chars, first word 0.4 s | 0 problems, 59 min left
+[01:03] #17 chat     673 chars, 27 tok/s, first word 0.3 s | 0 problems, 58 min left
+[01:04] #18 sum        4 chars, first word 0.4 s | 0 problems, 58 min left
+[01:21] #19 chat    1333 chars, 23 tok/s, first word 1.1 s | 0 problems, 58 min left
+[01:56] #20 needle     4 chars, first word 35.1 s | 0 problems, 58 min left
+[01:57] #21 two        5 chars | 0 problems, 58 min left
+[02:09] #22 chat     704 chars, 24 tok/s, first word 3.1 s | 0 problems, 57 min left
+[02:11] #23 think      3 chars, 35 tok/s, first word 0.6 s | 0 problems, 57 min left
+[02:12] #24 sum        4 chars, first word 0.6 s | 0 problems, 57 min left
+[02:16] #25 stop     292 chars | 0 problems, 57 min left
+[02:16] M1 model/engine/app GB, swap: 7.98 0.10 0.05 1904.06M | M5 model/engine/app GB, swap: 23.08 0.09 0.05 1602.50M
+[02:25] #26 chat     467 chars, 24 tok/s, first word 3.9 s | 0 problems, 57 min left
+[02:33] #27 chat     676 chars, 28 tok/s, first word 0.9 s | 0 problems, 57 min left
+[03:08] #28 needle     4 chars, first word 33.9 s | 0 problems, 56 min left
+[03:11] #29 chat     174 chars, 25 tok/s, first word 1.2 s | 0 problems, 56 min left
+[03:12] #30 sum        4 chars, first word 0.6 s | 0 problems, 56 min left
+[03:16] #31 chat     345 chars, 25 tok/s, first word 0.8 s | 0 problems, 56 min left
+[03:31] #32 chat    1620 chars, 25 tok/s, first word 0.4 s | 0 problems, 56 min left
+[03:55] #33 chat    2049 chars, 23 tok/s, first word 1.9 s | 0 problems, 56 min left
+[04:07] #34 chat     913 chars, 20 tok/s, first word 2.5 s | 0 problems, 55 min left
+[04:55] #35 needle     4 chars, first word 47.2 s | 0 problems, 55 min left
+[04:56] #36 two        5 chars | 0 problems, 55 min left
+[04:57] #37 stop     125 chars | 0 problems, 55 min left
+[05:06] #38 needle     4 chars, first word 7.8 s | 0 problems, 54 min left
+[05:07] #39 two        5 chars | 0 problems, 54 min left
+[05:22] #40 chat     854 chars, 20 tok/s, first word 4.9 s | 0 problems, 54 min left
+[05:35] #41 chat    1250 chars, 22 tok/s, first word 1.2 s | 0 problems, 54 min left
+[05:45] #42 chat     678 chars, 21 tok/s, first word 1.7 s | 0 problems, 54 min left
+[05:54] #43 chat     806 chars, 24 tok/s, first word 1.0 s | 0 problems, 54 min left
+[06:10] #44 chat    1337 chars, 27 tok/s, first word 0.5 s | 0 problems, 53 min left
+[06:28] #45 chat    1207 chars, 25 tok/s, first word 2.5 s | 0 problems, 53 min left
+[06:30] #46 stop     127 chars | 0 problems, 53 min left
+[07:00] #47 needle     4 chars, first word 30.1 s | 0 problems, 52 min left
+[07:01] #48 two        5 chars | 0 problems, 52 min left
+[07:14] #49 chat     622 chars, 21 tok/s, first word 4.2 s | 0 problems, 52 min left
+[07:19] #50 chat     384 chars, 21 tok/s, first word 1.2 s | 0 problems, 52 min left
+[07:19] M1 model/engine/app GB, swap: 7.85 0.11 0.05 1896.06M | M5 model/engine/app GB, swap: 23.13 0.10 0.05 1522.50M
+[07:24] #51 chat     250 chars, 19 tok/s, first word 1.0 s | 0 problems, 52 min left
+[07:31] #52 chat     614 chars, 27 tok/s, first word 0.8 s | 0 problems, 52 min left
+[07:42] #53 chat     743 chars, 28 tok/s, first word 1.1 s | 0 problems, 52 min left
+[07:42] #54 sum        4 chars, first word 0.5 s | 0 problems, 52 min left
+[07:46] #55 stop     300 chars | 0 problems, 52 min left
+[07:48] #56 think      3 chars, 34 tok/s, first word 0.8 s | 0 problems, 52 min left
+[08:00] #57 chat    1340 chars, 24 tok/s, first word 0.4 s | 0 problems, 51 min left
+[08:30] #58 needle     4 chars, first word 29.5 s | 0 problems, 51 min left
+[08:54] #59 chat    2180 chars, 23 tok/s, first word 1.4 s | 0 problems, 51 min left
+[08:55] #60 think      3 chars, 34 tok/s, first word 0.5 s | 0 problems, 51 min left
+[09:10] #61 chat    1242 chars, 23 tok/s, first word 2.8 s | 0 problems, 50 min left
+[09:19] #62 chat     715 chars, 22 tok/s, first word 1.5 s | 0 problems, 50 min left
+[09:34] #63 chat    1385 chars, 21 tok/s, first word 1.1 s | 0 problems, 50 min left
+[09:50] #64 chat    1328 chars, 20 tok/s, first word 1.7 s | 0 problems, 50 min left
+[09:50] #65 sum        4 chars, first word 0.5 s | 0 problems, 50 min left
+[10:01] #66 chat     877 chars, 23 tok/s, first word 1.6 s | 0 problems, 49 min left
+[10:02] #67 think      4 chars, 32 tok/s, first word 0.5 s | 0 problems, 49 min left
+[10:13] #68 chat     836 chars, 19 tok/s, first word 0.5 s | 0 problems, 49 min left
+[10:16] #69 stop     206 chars | 0 problems, 49 min left
+[10:27] #70 chat     737 chars, 20 tok/s, first word 1.7 s | 0 problems, 49 min left
+[10:40] #71 chat     836 chars, 20 tok/s, first word 1.1 s | 0 problems, 49 min left
+[10:48] #72 chat     525 chars, 22 tok/s, first word 1.3 s | 0 problems, 49 min left
+[11:02] #73 chat    1221 chars, 21 tok/s, first word 1.1 s | 0 problems, 48 min left
+[11:13] #74 chat     932 chars, 20 tok/s, first word 1.5 s | 0 problems, 48 min left
+[11:26] #75 needle     4 chars, first word 12.2 s | 0 problems, 48 min left
+[11:26] M1 model/engine/app GB, swap: 7.87 0.11 0.05 1888.06M | M5 model/engine/app GB, swap: 23.16 0.10 0.05 1522.50M
+[11:27] #76 think      4 chars, 38 tok/s, first word 0.5 s | 0 problems, 48 min left
+[11:38] #77 chat     551 chars, 20 tok/s, first word 4.9 s | 0 problems, 48 min left
+[12:19] #78 needle     4 chars, first word 40.5 s | 0 problems, 47 min left
+[12:39] #79 needle     4 chars, first word 19.1 s | 0 problems, 47 min left
+[12:39] #80 sum        4 chars, first word 0.5 s | 0 problems, 47 min left
+[12:44] #81 stop     358 chars | 0 problems, 47 min left
+[13:00] #82 chat    1349 chars, 28 tok/s, first word 0.8 s | 0 problems, 46 min left
+[13:38] #83 needle     4 chars, first word 37.8 s | 0 problems, 46 min left
+[13:48] #84 chat     579 chars, 27 tok/s, first word 2.0 s | 0 problems, 46 min left
+[14:09] #85 needle     4 chars, first word 21.1 s | 0 problems, 45 min left
+[14:27] #86 chat    1508 chars, 30 tok/s, first word 1.2 s | 0 problems, 45 min left
+[14:46] #87 chat    1301 chars, 26 tok/s, first word 2.5 s | 0 problems, 45 min left
+[14:56] #88 chat     640 chars, 26 tok/s, first word 2.1 s | 0 problems, 45 min left
+[15:05] #89 chat     714 chars, 27 tok/s, first word 1.1 s | 0 problems, 44 min left
+[15:14] #90 chat     606 chars, 25 tok/s, first word 1.4 s | 0 problems, 44 min left
+[15:38] #91 chat    1804 chars, 21 tok/s, first word 0.4 s | 0 problems, 44 min left
+[15:53] #92 needle     4 chars, first word 14.5 s | 0 problems, 44 min left
+[15:57] #93 stop     375 chars | 0 problems, 44 min left
+[16:36] #94 needle     4 chars, first word 38.3 s | 0 problems, 43 min left
+[16:38] #95 stop     194 chars | 0 problems, 43 min left
+[16:50] #96 needle     4 chars, first word 11.8 s | 0 problems, 43 min left
+[17:26] #97 needle     4 chars, first word 35.3 s | 0 problems, 42 min left
+[18:08] #98 chat    2833 chars, 23 tok/s, first word 2.5 s | 0 problems, 41 min left
+[18:21] #99 chat     708 chars, 25 tok/s, first word 4.3 s | 0 problems, 41 min left
+[18:36] #100 chat    1443 chars, 28 tok/s, first word 1.1 s | 0 problems, 41 min left
+[18:36] M1 model/engine/app GB, swap: 7.86 0.11 0.05 1800.06M | M5 model/engine/app GB, swap: 23.18 0.10 0.05 1514.50M
+[18:54] #101 chat    1262 chars, 22 tok/s, first word 2.3 s | 0 problems, 41 min left
+[18:55] #102 think      3 chars, 31 tok/s, first word 0.5 s | 0 problems, 41 min left
+[18:56] #103 sum        3 chars, first word 0.5 s | 0 problems, 41 min left
+[19:29] #104 chat    1708 chars, 23 tok/s, first word 9.1 s | 0 problems, 40 min left
+[20:05] #105 needle     4 chars, first word 36.3 s | 0 problems, 39 min left
+[20:06] #106 two        5 chars | 0 problems, 39 min left
+[20:24] #107 chat     488 chars, 29 tok/s, first word 10.4 s | 0 problems, 39 min left
+[20:48] #108 chat    2546 chars, 26 tok/s, first word 0.4 s | 0 problems, 39 min left
+[21:07] #109 chat    1271 chars, 21 tok/s, first word 3.3 s | 0 problems, 38 min left
+[21:16] #110 chat     765 chars, 27 tok/s, first word 1.8 s | 0 problems, 38 min left
+[21:29] #111 chat     822 chars, 28 tok/s, first word 1.3 s | 0 problems, 38 min left
+[21:31] #112 think      4 chars, 34 tok/s, first word 0.7 s | 0 problems, 38 min left
+[21:36] #113 stop     427 chars | 0 problems, 38 min left
+[21:37] #114 sum        3 chars, first word 1.0 s | 0 problems, 38 min left
+[21:38] #115 sum        4 chars, first word 0.5 s | 0 problems, 38 min left
+[21:57] #116 chat    1001 chars, 23 tok/s, first word 6.2 s | 0 problems, 38 min left
+[22:05] #117 chat     497 chars, 20 tok/s, first word 1.8 s | 0 problems, 37 min left
+[22:14] #118 chat     695 chars, 27 tok/s, first word 1.1 s | 0 problems, 37 min left
+[22:41] #119 chat    2293 chars, 19 tok/s, first word 0.3 s | 0 problems, 37 min left
+[22:43] #120 think      4 chars, 34 tok/s, first word 0.5 s | 0 problems, 37 min left
+[23:14] #121 chat    2267 chars, 19 tok/s, first word 2.8 s | 0 problems, 36 min left
+[23:27] #122 chat     963 chars, 21 tok/s, first word 3.1 s | 0 problems, 36 min left
+[23:52] #123 chat    1985 chars, 19 tok/s, first word 1.4 s | 0 problems, 36 min left
+[24:06] #124 chat     922 chars, 18 tok/s, first word 2.6 s | 0 problems, 35 min left
+[24:13] #125 chat     459 chars, 19 tok/s, first word 1.4 s | 0 problems, 35 min left
+[24:13] M1 model/engine/app GB, swap: 7.87 0.11 0.05 1800.06M | M5 model/engine/app GB, swap: 23.19 0.10 0.05 1514.50M
+[24:14] #126 sum        4 chars, first word 0.5 s | 0 problems, 35 min left
+[24:20] #127 chat     419 chars, 20 tok/s, first word 1.2 s | 0 problems, 35 min left
+[24:44] #128 needle     4 chars, first word 23.2 s | 0 problems, 35 min left
+[24:46] #129 think      4 chars, 26 tok/s, first word 0.5 s | 0 problems, 35 min left
+[24:48] #130 stop      95 chars | 0 problems, 35 min left
+[24:49] #131 stop      54 chars | 0 problems, 35 min left
+[25:05] #132 chat    1340 chars, 27 tok/s, first word 0.8 s | 0 problems, 34 min left
+[25:20] #133 chat    1042 chars, 25 tok/s, first word 2.4 s | 0 problems, 34 min left
+[25:29] #134 chat     515 chars, 27 tok/s, first word 1.7 s | 0 problems, 34 min left
+[25:31] #135 stop      65 chars | 0 problems, 34 min left
+[25:32] #136 two        5 chars | 0 problems, 34 min left
+[25:33] #137 think      3 chars, 28 tok/s, first word 0.5 s | 0 problems, 34 min left
+[25:50] #138 chat     884 chars, 24 tok/s, first word 5.0 s | 0 problems, 34 min left
+[26:02] #139 chat     799 chars, 25 tok/s, first word 1.4 s | 0 problems, 33 min left
+[26:03] #140 stop      74 chars | 0 problems, 33 min left
+[26:05] #141 two        5 chars | 0 problems, 33 min left
+[26:06] #142 stop      71 chars | 0 problems, 33 min left
+[26:40] #143 needle     4 chars, first word 33.9 s | 0 problems, 33 min left
+[26:54] #144 chat     605 chars, 26 tok/s, first word 5.6 s | 0 problems, 33 min left
+[27:03] #145 chat     540 chars, 25 tok/s, first word 1.3 s | 0 problems, 32 min left
+[27:20] #146 chat    1428 chars, 26 tok/s, first word 0.4 s | 0 problems, 32 min left
+[27:48] #147 needle     4 chars, first word 28.0 s | 0 problems, 32 min left
+[27:49] #148 sum        4 chars, first word 0.5 s | 0 problems, 32 min left
+[27:50] #149 two        5 chars | 0 problems, 32 min left
+[28:01] #150 chat     764 chars, 24 tok/s, first word 2.5 s | 0 problems, 31 min left
+[28:01] M1 model/engine/app GB, swap: 7.85 0.11 0.05 1800.06M | M5 model/engine/app GB, swap: 23.04 0.11 0.05 1514.50M
+[28:11] #151 chat     707 chars, 25 tok/s, first word 1.2 s | 0 problems, 31 min left
+[28:12] #152 stop      85 chars | 0 problems, 31 min left
+[28:20] #153 chat     564 chars, 23 tok/s, first word 1.8 s | 0 problems, 31 min left
+[28:24] #154 stop     286 chars | 0 problems, 31 min left
+[28:57] #155 needle     4 chars, first word 33.3 s | 0 problems, 31 min left
+[29:05] #156 chat     272 chars, 24 tok/s, first word 4.6 s | 0 problems, 30 min left
+[29:08] #157 chat     179 chars, 34 tok/s, first word 0.9 s | 0 problems, 30 min left
+[29:13] #158 chat     391 chars, 28 tok/s, first word 1.0 s | 0 problems, 30 min left
+[29:14] #159 stop     111 chars | 0 problems, 30 min left
+[29:16] #160 two        5 chars | 0 problems, 30 min left
+[29:17] #161 think      3 chars, 33 tok/s, first word 0.5 s | 0 problems, 30 min left
+[29:18] #162 sum        3 chars, first word 0.5 s | 0 problems, 30 min left
+[29:40] #163 chat    1869 chars, 20 tok/s, first word 0.3 s | 0 problems, 30 min left
+[29:56] #164 chat    1080 chars, 20 tok/s, first word 2.4 s | 0 problems, 30 min left
+[29:57] #165 two        5 chars | 0 problems, 30 min left
+[30:10] #166 chat     787 chars, 23 tok/s, first word 3.9 s | 0 problems, 29 min left
+[30:11] #167 sum        3 chars, first word 0.5 s | 0 problems, 29 min left
+[30:12] #168 two        5 chars | 0 problems, 29 min left
+[30:23] #169 chat     416 chars, 18 tok/s, first word 4.7 s | 0 problems, 29 min left
+[30:24] #170 two        5 chars | 0 problems, 29 min left
+[30:26] #171 think      4 chars, 27 tok/s, first word 0.6 s | 0 problems, 29 min left
+[30:35] #172 chat     446 chars, 27 tok/s, first word 5.0 s | 0 problems, 29 min left
+[30:38] #173 think      3 chars, 32 tok/s, first word 0.6 s | 0 problems, 29 min left
+[30:46] #174 needle     4 chars, first word 8.5 s | 0 problems, 29 min left
+[30:57] #175 chat     400 chars, 20 tok/s, first word 5.1 s | 0 problems, 29 min left
+[30:57] M1 model/engine/app GB, swap: 7.87 0.11 0.05 1800.06M | M5 model/engine/app GB, swap: 23.17 0.11 0.05 1506.50M
+[30:59] #176 two        5 chars | 0 problems, 29 min left
+[30:59] #177 sum        3 chars, first word 0.4 s | 0 problems, 29 min left
+[31:07] #178 chat     283 chars, 22 tok/s, first word 4.9 s | 0 problems, 28 min left
+[31:24] #179 chat    1636 chars, 23 tok/s, first word 0.4 s | 0 problems, 28 min left
+[31:25] #180 two        5 chars | 0 problems, 28 min left
+[31:33] #181 chat     538 chars, 21 tok/s, first word 2.4 s | 0 problems, 28 min left
+[31:35] #182 chat      83 chars, 20 tok/s, first word 0.9 s | 0 problems, 28 min left
+[31:36] #183 two        5 chars | 0 problems, 28 min left
+[31:37] #184 two        5 chars | 0 problems, 28 min left
+[31:37] #185 stop       1 chars | 0 problems, 28 min left
+[31:43] #186 chat     223 chars, 20 tok/s, first word 3.5 s | 0 problems, 28 min left
+[31:47] #187 chat     249 chars, 21 tok/s, first word 1.2 s | 0 problems, 28 min left
+[31:51] #188 stop     320 chars | 0 problems, 28 min left
+[31:52] #189 sum        4 chars, first word 0.9 s | 0 problems, 28 min left
+[31:59] #190 chat     289 chars, 18 tok/s, first word 3.5 s | 0 problems, 28 min left
+[32:02] #191 chat     158 chars, 24 tok/s, first word 0.9 s | 0 problems, 27 min left
+[32:23] #192 chat    2090 chars, 25 tok/s, first word 0.5 s | 0 problems, 27 min left
+[32:24] #193 two        5 chars | 0 problems, 27 min left
+[32:24] #194 two        5 chars | 0 problems, 27 min left
+[32:25] #195 sum        3 chars, first word 0.5 s | 0 problems, 27 min left
+[32:26] #196 two        5 chars | 0 problems, 27 min left
+[32:37] #197 chat     622 chars, 23 tok/s, first word 2.5 s | 0 problems, 27 min left
+[32:45] #198 chat     577 chars, 28 tok/s, first word 1.2 s | 0 problems, 27 min left
+[33:07] #199 chat    1789 chars, 29 tok/s, first word 1.2 s | 0 problems, 26 min left
+[33:19] #200 chat     817 chars, 22 tok/s, first word 2.8 s | 0 problems, 26 min left
+[33:19] M1 model/engine/app GB, swap: 7.87 0.11 0.06 1696.06M | M5 model/engine/app GB, swap: 23.13 0.11 0.05 1506.50M
+[33:30] #201 chat     865 chars, 22 tok/s, first word 1.1 s | 0 problems, 26 min left
+[33:43] #202 chat     995 chars, 21 tok/s, first word 1.2 s | 0 problems, 26 min left
+[34:23] #203 chat    4140 chars, 22 tok/s, first word 0.4 s | 0 problems, 25 min left
+[34:56] #204 chat    2510 chars, 20 tok/s, first word 4.2 s | 0 problems, 25 min left
+[34:57] #205 stop      58 chars | 0 problems, 25 min left
+[34:59] #206 think      4 chars, first word 1.0 s | 0 problems, 25 min left
+[35:06] #207 chat     124 chars, 21 tok/s, first word 6.4 s | 0 problems, 24 min left
+[35:07] #208 two        5 chars | 0 problems, 24 min left
+[35:17] #209 chat     235 chars, 16 tok/s, first word 5.9 s | 0 problems, 24 min left
+[35:26] #210 chat     625 chars, 18 tok/s, first word 0.9 s | 0 problems, 24 min left
+[35:36] #211 chat     632 chars, 22 tok/s, first word 1.0 s | 0 problems, 24 min left
+[35:41] #212 stop     367 chars | 0 problems, 24 min left
+[35:42] #213 sum        4 chars, first word 0.8 s | 0 problems, 24 min left
+[35:54] #214 needle     4 chars, first word 12.3 s | 0 problems, 24 min left
+[36:03] #215 chat      99 chars, 20 tok/s, first word 7.8 s | 0 problems, 23 min left
+[36:21] #216 chat    1554 chars, 20 tok/s, first word 0.4 s | 0 problems, 23 min left
+[36:24] #217 stop     230 chars | 0 problems, 23 min left
+[36:47] #218 chat    1762 chars, 19 tok/s, first word 2.7 s | 0 problems, 23 min left
+[36:48] #219 sum        3 chars, first word 0.5 s | 0 problems, 23 min left
+[36:59] #220 chat     847 chars, 23 tok/s, first word 2.4 s | 0 problems, 23 min left
+[37:44] #221 needle     4 chars, first word 44.5 s | 0 problems, 22 min left
+[37:53] #222 chat     897 chars, 24 tok/s, first word 1.4 s | 0 problems, 22 min left
+[38:17] #223 needle     4 chars, first word 23.5 s | 0 problems, 21 min left
+[38:38] #224 needle     4 chars, first word 20.6 s | 0 problems, 21 min left
+[38:59] #225 needle     4 chars, first word 20.6 s | 0 problems, 21 min left
+[38:59] M1 model/engine/app GB, swap: 7.92 0.11 0.05 1672.06M | M5 model/engine/app GB, swap: 23.35 0.11 0.05 1482.50M
+[39:38] #226 needle     4 chars, first word 37.9 s | 0 problems, 20 min left
+[39:39] #227 stop      35 chars | 0 problems, 20 min left
+[39:51] #228 chat     853 chars, 26 tok/s, first word 4.8 s | 0 problems, 20 min left
+[39:52] #229 sum        4 chars, first word 0.6 s | 0 problems, 20 min left
+[39:59] #230 chat     550 chars, 20 tok/s, first word 1.2 s | 0 problems, 20 min left
+[40:11] #231 chat     934 chars, 19 tok/s, first word 0.9 s | 0 problems, 19 min left
+[40:12] #232 sum        3 chars, first word 0.6 s | 0 problems, 19 min left
+[40:27] #233 chat    1585 chars, 25 tok/s, first word 0.4 s | 0 problems, 19 min left
+[40:42] #234 chat    1135 chars, 21 tok/s, first word 1.9 s | 0 problems, 19 min left
+[40:52] #235 chat     769 chars, 22 tok/s, first word 1.5 s | 0 problems, 19 min left
+[41:02] #236 chat     818 chars, 23 tok/s, first word 1.2 s | 0 problems, 18 min left
+[41:03] #237 two        5 chars | 0 problems, 18 min left
+[41:04] #238 sum        3 chars, first word 0.5 s | 0 problems, 18 min left
+[41:04] #239 two        5 chars | 0 problems, 18 min left
+[41:16] #240 chat     805 chars, 31 tok/s, first word 5.2 s | 0 problems, 18 min left

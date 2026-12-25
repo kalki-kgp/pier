@@ -1,0 +1,18 @@
+{"code": "<code>"}{"ok": true}{"ok": true}
+1. start:
+{"ok": true} both ready after 4s
+HTTP 200 in 1.043138s | th the sound of waves"}}], "usage": {"prompt_tokens": 37, "completion_tokens": 20, "total_tokens": 57, "prompt_tokens_details": {"cached_tokens": 0}}}
+2. member's shard killed while answering:
+pkill: signalling pid 22582: Operation not permitted
+pkill: signalling pid 88946: Operation not permitted
+pkill: signalling pid 97219: Operation not permitted
+HTTP 200 in 2.136890s | n2.5-0.5B-Instruct-4bit", "created": 1798139620, "choices": [{"index": 0, "finish_reason": null, "delta": {"role": "assistant", "content": " of"}}]}  
+A: ('coordinator', 'error', 'Lost the connection to the other Mac')
+B: ('member', 'error', 'Lost the connection to the other Mac')
+3. start again after a failure:
+{"ok": true} both ready after 4s
+HTTP 200 in 0.301422s | th the sound of waves"}}], "usage": {"prompt_tokens": 37, "completion_tokens": 20, "total_tokens": 57, "prompt_tokens_details": {"cached_tokens": 0}}}
+4. whole member node killed:
+A: ('coordinator', 'error', 'Lost the connection to the other Mac')
+HTTP 503 in 0.001068s | {"error": {"message": "The split model is still loading", "type": "server_error"}}
+left-over shards: 

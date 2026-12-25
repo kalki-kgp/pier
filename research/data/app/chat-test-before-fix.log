@@ -1,0 +1,50 @@
+[00:19] #1 chat    1652 chars, 27 tok/s, first word 2.4 s | 0 problems, 59 min left
+[00:20] #2 think      3 chars, first word 0.4 s | 0 problems, 59 min left
+[00:29] #3 chat     546 chars, 22 tok/s, first word 2.3 s | 0 problems, 59 min left
+[00:30] #4 stop      99 chars | 0 problems, 59 min left
+[00:53] #5 chat     450 chars, 10 tok/s, first word 10.3 s | 0 problems, 59 min left
+[01:04] #6 chat     911 chars, 26 tok/s, first word 1.2 s | 0 problems, 58 min left
+[01:13] #7 chat     669 chars, 21 tok/s, first word 1.6 s | 0 problems, 58 min left
+[01:15] #8 two        5 chars | 0 problems, 58 min left
+[01:16] #9 think      3 chars, 42 tok/s, first word 0.7 s | 0 problems, 58 min left
+[01:17] #10 sum        3 chars, first word 0.4 s | 0 problems, 58 min left
+[01:18] #11 two        5 chars | 0 problems, 58 min left
+[01:30] #12 chat     673 chars, 21 tok/s, first word 4.4 s | 0 problems, 58 min left
+[01:46] #13 chat     830 chars, 14 tok/s, first word 2.1 s | 0 problems, 58 min left
+[01:47] #14 sum        4 chars, first word 0.5 s | 0 problems, 58 min left
+[01:50] #15 think      3 chars, 8 tok/s, first word 0.4 s | 0 problems, 58 min left
+[01:51] #16 sum        3 chars, first word 0.4 s | 0 problems, 58 min left
+[02:01] #17 chat     651 chars, 20 tok/s, first word 0.3 s | 0 problems, 57 min left
+[02:02] #18 sum        4 chars, first word 0.5 s | 0 problems, 57 min left
+[02:30] #19 chat    1599 chars, 17 tok/s, first word 1.6 s | 0 problems, 57 min left
+[03:12] #20 needle     4 chars, first word 34.7 s | 0 problems, 56 min left
+[03:15] #21 two        5 chars | 0 problems, 56 min left
+[03:41] #22 chat     728 chars, 9 tok/s, first word 3.4 s | 0 problems, 56 min left
+[03:42] #23 think      3 chars, 26 tok/s, first word 0.5 s | 0 problems, 56 min left
+[03:43] #24 sum        4 chars, first word 0.5 s | 0 problems, 56 min left
+[03:48] #25 stop     316 chars | 0 problems, 56 min left
+[03:48] M1 swap 3610.62M pierd 76 MB, M5 swap 3459.00M pierd 271 MB
+[03:57] #26 chat      76 chars, first word 6.1 s | 0 problems, 56 min left
+[04:06] #27 chat     521 chars, 18 tok/s, first word 0.5 s | 0 problems, 55 min left
+[04:42] #28 needle     4 chars, first word 33.5 s | 0 problems, 55 min left
+[04:45] #29 chat      97 chars, 19 tok/s, first word 0.9 s | 0 problems, 55 min left
+[04:45] #30 sum        4 chars, first word 0.4 s | 0 problems, 55 min left
+[05:00] #31 chat     908 chars, 18 tok/s, first word 0.5 s | 0 problems, 54 min left
+[05:17] #32 chat    1411 chars, 18 tok/s, first word 0.3 s | 0 problems, 54 min left
+[06:10] #33 chat    2037 chars, 10 tok/s, first word 2.5 s | 0 problems, 53 min left
+[06:23] #34 chat     864 chars, 20 tok/s, first word 2.6 s | 0 problems, 53 min left
+[07:14] #35 needle     8 chars, first word 36.8 s | 0 problems, 52 min left
+[07:16] #36 two        5 chars | 0 problems, 52 min left
+[07:18] #37 stop     117 chars | 0 problems, 52 min left
+[07:29] #38 needle     4 chars, first word 7.5 s | 0 problems, 52 min left
+[07:30] #39 two        5 chars | 0 problems, 52 min left
+[07:48] #40 chat    1013 chars, 16 tok/s, first word 5.7 s | 0 problems, 52 min left
+[08:08] #41 chat    1064 chars, 12 tok/s, first word 1.7 s | 0 problems, 51 min left
+[08:49] #42 chat     680 chars, 4 tok/s, first word 2.3 s | 0 problems, 51 min left
+[09:08] #43 chat     467 chars, 7 tok/s, first word 1.8 s | 0 problems, 50 min left
+[09:49] #44 chat    1309 chars, 10 tok/s, first word 1.6 s | 0 problems, 50 min left
+[10:28] #45 chat    1014 chars, 9 tok/s, first word 3.7 s | 0 problems, 49 min left
+[10:30] #46 stop     116 chars | 0 problems, 49 min left
+[11:03] #47 needle     4 chars, first word 28.7 s | 0 problems, 48 min left
+[11:04] #48 two        5 chars | 0 problems, 48 min left
+[11:22] #49 chat     640 chars, 12 tok/s, first word 3.6 s | 0 problems, 48 min left

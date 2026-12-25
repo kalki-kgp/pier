@@ -1,0 +1,2 @@
+long answer: 1300 tokens at 24.4 a second; per 250 tokens: 25 22 28 24 24 24
+long prompt: 4036 tokens, first word after 11.6 s (347 a second) | "This file implements a Pier node's HTTP server and routing logic, exposing an OpenAI-compatible API (`/v1/*`) for chat/completion requests and a control API (`/"

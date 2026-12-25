@@ -1,0 +1,14 @@
+Metal limit 12.7 GB, swap at start 3.90 GB
+1/12 GB held | reads  57.8 GB/s | swap +0.00 GB | pressure normal | 0s
+2/12 GB held | reads  60.4 GB/s | swap +0.00 GB | pressure normal | 1s
+3/12 GB held | reads  60.3 GB/s | swap +0.00 GB | pressure normal | 2s
+4/12 GB held | reads  62.7 GB/s | swap +0.00 GB | pressure normal | 3s
+5/12 GB held | reads  63.1 GB/s | swap +0.00 GB | pressure normal | 4s
+6/12 GB held | reads  62.3 GB/s | swap +0.00 GB | pressure normal | 5s
+7/12 GB held | reads  62.5 GB/s | swap -0.01 GB | pressure normal | 6s
+8/12 GB held | reads  62.7 GB/s | swap -0.01 GB | pressure normal | 7s
+9/12 GB held | reads  62.9 GB/s | swap -0.01 GB | pressure normal | 8s
+10/12 GB held | reads  62.7 GB/s | swap -0.01 GB | pressure normal | 9s
+11/12 GB held | reads  53.6 GB/s | swap -0.01 GB | pressure normal | 11s
+12/12 GB held | reads   4.2 GB/s | swap +0.09 GB | pressure normal | 15s
+stopping here

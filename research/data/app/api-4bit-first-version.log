@@ -1,0 +1,7 @@
+code   46.9 tokens/s, first word after 0.44 s, 120 tokens, ended: length | '```python\nimport re\n\n\ndef iso8601_duration_to_seconds(duration: str) -'
+maths  51.0 tokens/s, first word after 0.60 s, 120 tokens, ended: length | '# Train Catch-Up Problem\n\n## Step 1: Find the head start of the first '
+chat   31.4 tokens/s, first word after 0.36 s, 120 tokens, ended: length | "# Bringing Up Your Friend's Canceling Habit\n\n## Start with empathy, th"
+average 43.1 tokens/s
+ 29.3 tokens/s, first word after 0.49 s, prompt 63 | 'Hi Biscuit! 🐱 You sound like a lovely, healthy kitty at 4.2 kg. Give her some scritches from me!'
+ 56.2 tokens/s, first word after 0.52 s, prompt 126 | '5% of 4.2 kg = 0.21 kg, which is **210 grams** of food per day.'
+ 49.1 tokens/s, first word after 0.50 s, prompt 184 | "Your cat's name is **Biscuit**, and she weighs **4.2 kg**."

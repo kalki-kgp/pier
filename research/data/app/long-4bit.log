@@ -1,0 +1,4 @@
+[  10s] M1 shows: ready  on the M5 | its part: None | M5: ('coordinator', 'ready', [0, 39], None) 
+long answer: 1286 tokens at 39.3 a second; per 250 tokens: 46 42 43 35 35 38
+long prompt: 4036 tokens, first word after 7.5 s (540 a second) | 'This file implements the HTTP server for a multi-Mac AI model serving system called "Pier," handling OpenAI-compatible chat/completion APIs, model loading and c'
+{'state': 'ready', 'active': 0, 'served': 2, 'last_tps': 26.1218690410989, 'error': None} on the M5

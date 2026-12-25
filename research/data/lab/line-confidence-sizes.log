@@ -1,0 +1,22 @@
+front ready: layers 0-9, 5.1 GB, port 52800
+[   3s] loaded, 10 layers there, 30 here, 15.4 GB here
+[   7s] code  swap of 2:  43.1 tok/s | 1.80 words a round | ms: draft 6, M1 works 25, M5 waits 6, M5 works 26 | line broke 15/66, swapped 9 | doubted groups wrong 0/0, others wrong 4/65
+[  11s] code  sure of 0.3:  34.3 tok/s | 2.59 words a round | ms: draft 8, M1 works 42, M5 waits 27, M5 works 36 | line broke 24/46, swapped 13 | doubted groups wrong 0/0, others wrong 14/45
+[  15s] code  sure of 0.5:  40.5 tok/s | 2.77 words a round | ms: draft 8, M1 works 36, M5 waits 22, M5 works 36 | line broke 19/43, swapped 7 | doubted groups wrong 0/0, others wrong 11/42
+[  18s] code  sure of 0.7:  42.4 tok/s | 2.65 words a round | ms: draft 7, M1 works 32, M5 waits 19, M5 works 34 | line broke 20/46, swapped 3 | doubted groups wrong 0/0, others wrong 7/45
+[  18s]   it says: '```python\nimport re\n\n\ndef iso8601_duration_to_seconds(duration: str) -> float:\n    """\n    Parse an ISO 8601 duration string and return the total number of seconds.\n\n    Supported components: years, months, days, hours, minutes, s'
+[  22s] maths swap of 2:  44.8 tok/s | 1.86 words a round | ms: draft 6, M1 works 25, M5 waits 6, M5 works 27 | line broke 13/64, swapped 7 | doubted groups wrong 0/0, others wrong 2/63
+[  26s] maths sure of 0.3:  45.0 tok/s | 3.22 words a round | ms: draft 8, M1 works 43, M5 waits 21, M5 works 39 | line broke 15/37, swapped 6 | doubted groups wrong 0/0, others wrong 7/36
+[  29s] maths sure of 0.5:  46.9 tok/s | 3.27 words a round | ms: draft 8, M1 works 40, M5 waits 21, M5 works 38 | line broke 16/37, swapped 5 | doubted groups wrong 0/0, others wrong 6/36
+[  33s] maths sure of 0.7:  48.3 tok/s | 2.98 words a round | ms: draft 8, M1 works 33, M5 waits 17, M5 works 35 | line broke 17/41, swapped 1 | doubted groups wrong 0/0, others wrong 4/40
+[  33s]   it says: '# Train Catch-Up Problem\n\n## Step 1: Calculate the head start of the first train\n\nThe first train leaves at 09:10, and the second train leaves at 09:40.\n\n**Time gap = 30 minutes = 0.5 hours**\n\nDistance covered by the first train i'
+[  37s] chat  swap of 2:  33.6 tok/s | 1.68 words a round | ms: draft 6, M1 works 26, M5 waits 13, M5 works 26 | line broke 35/71, swapped 9 | doubted groups wrong 0/0, others wrong 14/70
+[  42s] chat  sure of 0.3:  24.0 tok/s | 2.11 words a round | ms: draft 8, M1 works 41, M5 waits 37, M5 works 38 | line broke 46/57, swapped 8 | doubted groups wrong 0/0, others wrong 33/56
+[  47s] chat  sure of 0.5:  26.4 tok/s | 1.89 words a round | ms: draft 7, M1 works 32, M5 waits 28, M5 works 32 | line broke 48/64, swapped 9 | doubted groups wrong 0/0, others wrong 24/63
+[  52s] chat  sure of 0.7:  28.6 tok/s | 1.65 words a round | ms: draft 7, M1 works 26, M5 waits 19, M5 works 28 | line broke 43/72, swapped 5 | doubted groups wrong 0/0, others wrong 13/71
+[  52s]   it says: '# Bringing Up Your Friend\'s Last-Minute Cancels\n\n## Start with empathy, then be honest\n\nHere are some approaches that keep things gentle but clear:\n\n**Use "I" statements**\n- "I\'ve been feeling a bit let down when plans get cancell'
+[  52s] swap of 2: average 40.5 tok/s
+[  52s] sure of 0.3: average 34.4 tok/s
+[  52s] sure of 0.5: average 37.9 tok/s
+[  52s] sure of 0.7: average 39.8 tok/s
+FINISHED 04:23:30

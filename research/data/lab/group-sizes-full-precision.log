@@ -1,0 +1,5 @@
+[   9s] loaded, 0 layers there
+[  18s] code  tokens/s by size | 2:  30.4 | 4:  35.3 | 8:  27.5 | same words for 80 of 80
+[  26s] maths tokens/s by size | 2:  31.7 | 4:  41.8 | 8:  41.1 | same words for 80 of 80
+[  38s] chat  tokens/s by size | 2:  25.1 | 4:  24.8 | 8:  18.4 | same words for 80 of 80
+[  38s] average | 2: 29.1 | 4: 34.0 | 8: 29.0

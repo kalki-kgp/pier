@@ -1,0 +1,5 @@
+front ready: layers 0-7, 4.6 GB, port 52800
+loaded, 22.0 GB here
+1000 tokens, alone       : read in 6.61s = 151 tokens/s (handover 0.00s), answer same
+1000 tokens, together/256: read in 8.40s = 119 tokens/s (handover 0.59s), answer DIFFERENT
+FINISHED 03:58:06

@@ -1,0 +1,19 @@
+front ready: layers 0-7, 4.1 GB, port 52800
+[   4s] loaded, 8 layers there, 32 here, 16.3 GB here
+[  10s] code  turns of 4:  24.4 tok/s | 3.08 words a round | ms: draft 8, M1 works 45, M5 waits 54, M5 works 64
+[  14s] code  line of 2:  38.0 tok/s | 1.85 words a round | ms: draft 7, M1 works 29, M5 waits 7, M5 works 32 | line broke 18/65 | doubted groups wrong 5/6, others wrong 5/58
+[  18s] code  line of 3:  31.4 tok/s | 2.35 words a round | ms: draft 8, M1 works 46, M5 waits 17, M5 works 45 | line broke 26/51 | doubted groups wrong 10/10, others wrong 10/40
+[  23s] code  line of 4:  28.5 tok/s | 2.81 words a round | ms: draft 10, M1 works 61, M5 waits 26, M5 works 57 | line broke 27/43 | doubted groups wrong 6/6, others wrong 15/36
+[  28s] maths turns of 4:  28.2 tok/s | 3.50 words a round | ms: draft 8, M1 works 43, M5 waits 53, M5 works 63
+[  32s] maths line of 2:  38.7 tok/s | 1.88 words a round | ms: draft 7, M1 works 29, M5 waits 7, M5 works 32 | line broke 18/64 | doubted groups wrong 4/6, others wrong 4/57
+[  36s] maths line of 3:  38.0 tok/s | 2.59 words a round | ms: draft 8, M1 works 41, M5 waits 12, M5 works 43 | line broke 16/46 | doubted groups wrong 6/7, others wrong 7/38
+[  40s] maths line of 4:  39.3 tok/s | 3.31 words a round | ms: draft 9, M1 works 52, M5 waits 17, M5 works 53 | line broke 14/36 | doubted groups wrong 6/8, others wrong 5/27
+[  48s] chat  turns of 4:  16.6 tok/s | 2.14 words a round | ms: draft 8, M1 works 45, M5 waits 54, M5 works 66
+[  53s] chat  line of 2:  24.8 tok/s | 1.62 words a round | ms: draft 7, M1 works 38, M5 waits 16, M5 works 36 | line broke 49/74 | doubted groups wrong 9/9, others wrong 19/64
+[  60s] chat  line of 3:  19.4 tok/s | 1.86 words a round | ms: draft 8, M1 works 58, M5 waits 29, M5 works 50 | line broke 54/64 | doubted groups wrong 6/6, others wrong 41/57
+[  67s] chat  line of 4:  17.7 tok/s | 2.09 words a round | ms: draft 10, M1 works 72, M5 waits 38, M5 works 62 | line broke 51/58 | doubted groups wrong 5/5, others wrong 43/52
+[  67s] turns of 4: average 23.1 tok/s
+[  67s] line of 2: average 33.8 tok/s
+[  67s] line of 3: average 29.6 tok/s
+[  67s] line of 4: average 28.5 tok/s
+FINISHED 04:14:03

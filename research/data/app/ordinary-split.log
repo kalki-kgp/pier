@@ -1,0 +1,8 @@
+mlx-community/Qwen2.5-0.5B-Instruct-4bit split: ready in 4 s
+[  0s] start: holds 0.37 GB
+[ 14s] 11 requests, 11 right, holds 0.39 GB, 0 tok/s
+[ 27s] 23 requests, 23 right, holds 0.35 GB, 0 tok/s
+[ 39s] 34 requests, 34 right, holds 0.36 GB, 0 tok/s
+[ 52s] 44 requests, 44 right, holds 0.37 GB, 0 tok/s
+DONE 51 requests, 51 found the number, holds 0.35 GB (most seen 0.39), speed first quarter 0, last quarter 0 tok/s
+ALLDONE

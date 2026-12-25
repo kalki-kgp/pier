@@ -1,0 +1,121 @@
+=== 04:21:29 +0s 1/5 waiting for the download
+  71 16.2/46.7 GB | 11.8 min | 23 MB/s | ETA 22 min
+  74 16.3/46.7 GB | 12.3 min | 22 MB/s | ETA 23 min
+  77 16.4/46.7 GB | 12.8 min | 21 MB/s | ETA 24 min
+  80 16.4/46.7 GB | 13.3 min | 20 MB/s | ETA 25 min
+  83 16.6/46.7 GB | 13.8 min | 20 MB/s | ETA 25 min
+  
+Fetching 23 files:  35%|███▍      | 8/23 [14:15<49:38, 198.58s/it]86 17.0/46.7 GB | 14.3 min | 20 MB/s | ETA 25 min
+  89 20.3/46.7 GB | 14.8 min | 23 MB/s | ETA 19 min
+  92 20.3/46.7 GB | 15.3 min | 22 MB/s | ETA 20 min
+  95 20.4/46.7 GB | 15.8 min | 21 MB/s | ETA 21 min
+  98 20.4/46.7 GB | 16.3 min | 21 MB/s | ETA 21 min
+  101 20.4/46.7 GB | 16.8 min | 20 MB/s | ETA 22 min
+  104 20.9/46.7 GB | 17.3 min | 20 MB/s | ETA 21 min
+  107 24.8/46.7 GB | 17.8 min | 23 MB/s | ETA 16 min
+  110 24.8/46.7 GB | 18.3 min | 23 MB/s | ETA 16 min
+  113 25.0/46.7 GB | 18.8 min | 22 MB/s | ETA 16 min
+  116 25.0/46.7 GB | 19.3 min | 22 MB/s | ETA 17 min
+  119 25.1/46.7 GB | 19.8 min | 21 MB/s | ETA 17 min
+  122 25.2/46.7 GB | 20.3 min | 21 MB/s | ETA 17 min
+  125 29.1/46.7 GB | 20.8 min | 23 MB/s | ETA 13 min
+  128 29.5/46.7 GB | 21.3 min | 23 MB/s | ETA 12 min
+  131 29.5/46.7 GB | 21.8 min | 23 MB/s | ETA 13 min
+  134 29.5/46.7 GB | 22.3 min | 22 MB/s | ETA 13 min
+  137 29.6/46.7 GB | 22.8 min | 22 MB/s | ETA 13 min
+  140 30.2/46.7 GB | 23.3 min | 22 MB/s | ETA 13 min
+  143 33.1/46.7 GB | 23.8 min | 23 MB/s | ETA 10 min
+  146 33.2/46.7 GB | 24.3 min | 23 MB/s | ETA 10 min
+  149 33.3/46.7 GB | 24.8 min | 22 MB/s | ETA 10 min
+  152 33.3/46.7 GB | 25.3 min | 22 MB/s | ETA 10 min
+  155 33.3/46.7 GB | 25.8 min | 21 MB/s | ETA 10 min
+  158 33.5/46.7 GB | 26.3 min | 21 MB/s | ETA 10 min
+  161 35.7/46.7 GB | 26.8 min | 22 MB/s | ETA 8 min
+  164 37.6/46.7 GB | 27.3 min | 23 MB/s | ETA 7 min
+  167 37.6/46.7 GB | 27.8 min | 23 MB/s | ETA 7 min
+  170 37.6/46.7 GB | 28.3 min | 22 MB/s | ETA 7 min
+  173 37.6/46.7 GB | 28.8 min | 22 MB/s | ETA 7 min
+  176 38.0/46.7 GB | 29.3 min | 22 MB/s | ETA 7 min
+  179 39.5/46.7 GB | 29.8 min | 22 MB/s | ETA 5 min
+  182 41.9/46.7 GB | 30.3 min | 23 MB/s | ETA 3 min
+  185 42.1/46.7 GB | 30.8 min | 23 MB/s | ETA 3 min
+  188 42.2/46.7 GB | 31.3 min | 22 MB/s | ETA 3 min
+  191 42.2/46.7 GB | 31.8 min | 22 MB/s | ETA 3 min
+  194 42.2/46.7 GB | 32.3 min | 22 MB/s | ETA 3 min
+  197 42.4/46.7 GB | 32.8 min | 21 MB/s | ETA 3 min
+  
+Fetching 23 files:  57%|█████▋    | 13/23 [33:23<51:26, 308.70s/it]
+Fetching 23 files:  61%|██████    | 14/23 [33:24<32:54, 219.38s/it]
+Fetching 23 files:  65%|██████▌   | 15/23 [33:24<20:41, 155.24s/it]
+Fetching 23 files:  70%|██████▉   | 16/23 [33:25<12:47, 109.57s/it]
+Fetching 23 files:  78%|███████▊  | 18/23 [33:25<04:57, 59.49s/it] 
+Fetching 23 files:  87%|████████▋ | 20/23 [33:25<01:48, 36.07s/it]
+Fetching 23 files:  91%|█████████▏| 21/23 [33:26<00:56, 28.17s/it]
+=== 04:43:32 +1323s 2/5 checking the n-gram table
+300 words in 210 ms, 4 bit
+300 words in 236 ms, 6 bit
+likeness, same word: lowest 0.995, average 0.996; neighbouring words: 0.060
+TABLE OK
+=== 04:43:34 +1325s 3/5 cutting out 10 layers
+cut 7.6 GB
+=== 04:43:42 +1333s 4/5 copying to the M1
+        235405312   3%   37.39MB/s   00:03:07
+        530546688   7%   37.42MB/s   00:02:59
+        825294848  11%   37.28MB/s   00:02:52
+       1120141312  15%   37.22MB/s   00:02:45
+       1414561792  19%   37.40MB/s   00:02:37
+       1711898624  23%   37.80MB/s   00:02:28
+       2009300992  26%   37.73MB/s   00:02:20
+       2306637824  30%   37.46MB/s   00:02:14
+       2603515904  34%   37.80MB/s   00:02:05
+       2900951040  38%   37.86MB/s   00:01:57
+       3198779392  42%   37.77MB/s   00:01:50
+       3496148992  46%   37.52MB/s   00:01:43
+       3794173952  50%   37.95MB/s   00:01:35
+       4091412480  54%   37.65MB/s   00:01:28
+       4388454400  58%   37.80MB/s   00:01:20
+       4685824000  62%   37.55MB/s   00:01:13
+       4982734848  66%   37.90MB/s   00:01:05
+       5280137216  70%   37.74MB/s   00:00:58
+       5576884224  74%   37.90MB/s   00:00:50
+       5874745344  77%   37.63MB/s   00:00:43
+       6172311552  81%   37.93MB/s   00:00:35
+       6468730880  85%   37.68MB/s   00:00:28
+       6766329856  89%   37.72MB/s   00:00:20
+       7063928832  93%   37.81MB/s   00:00:13
+       7361495040  97%   37.62MB/s   00:00:05
+=== 04:47:38 +1569s 5/5 both Macs, 6-bit, 10 + 30 layers
+front ready: layers 0-9, 7.6 GB, port 52800
+[   5s] loaded, 10 layers there, 30 here, 22.5 GB here
+[  12s] code  turns of 4:  21.8 tok/s | 2.70 words a round | ms: draft 9, M1 works 51, M5 waits 61, M5 works 54
+[  17s] code  line of 1:  23.1 tok/s | 1.00 words a round | ms: draft 8, M1 works 21, M5 waits 2, M5 works 29 | line broke 14/119, swapped 0 | doubted groups wrong 0/0, others wrong 0/118
+[  22s] code  line of 2:  27.7 tok/s | 1.72 words a round | ms: draft 8, M1 works 29, M5 waits 11, M5 works 37 | line broke 25/69, swapped 0 | doubted groups wrong 4/5, others wrong 14/63
+[  27s] code  line of 3:  28.0 tok/s | 2.29 words a round | ms: draft 9, M1 works 39, M5 waits 19, M5 works 45 | line broke 25/52, swapped 0 | doubted groups wrong 8/9, others wrong 13/42
+[  32s] code  swap of 2:  30.4 tok/s | 1.72 words a round | ms: draft 8, M1 works 29, M5 waits 8, M5 works 36 | line broke 17/69, swapped 9 | doubted groups wrong 0/0, others wrong 9/68
+[  37s] code  swap of 3:  31.2 tok/s | 2.33 words a round | ms: draft 9, M1 works 40, M5 waits 16, M5 works 43 | line broke 20/51, swapped 12 | doubted groups wrong 0/0, others wrong 10/50
+[  37s]   it says: '```python\nimport re\nfrom typing import Union\n\n\ndef iso8601_duration_to_seconds(duration: str) -> Union[int, float]:\n    """\n    Parse an ISO 8601 duration string and convert it to seconds.\n\n    Supports formats like:\n        P3DT4'
+[  42s] maths turns of 4:  27.3 tok/s | 3.33 words a round | ms: draft 9, M1 works 48, M5 waits 58, M5 works 55
+[  49s] maths line of 1:  22.3 tok/s | 1.00 words a round | ms: draft 8, M1 works 21, M5 waits 2, M5 works 31 | line broke 12/119, swapped 0 | doubted groups wrong 0/0, others wrong 0/118
+[  54s] maths line of 2:  32.8 tok/s | 1.89 words a round | ms: draft 8, M1 works 29, M5 waits 6, M5 works 38 | line broke 12/63, swapped 0 | doubted groups wrong 2/3, others wrong 5/59
+[  60s] maths line of 3:  30.3 tok/s | 2.64 words a round | ms: draft 11, M1 works 40, M5 waits 13, M5 works 54 | line broke 14/45, swapped 0 | doubted groups wrong 4/4, others wrong 9/40
+[  65s] maths swap of 2:  29.4 tok/s | 1.83 words a round | ms: draft 9, M1 works 29, M5 waits 6, M5 works 40 | line broke 14/65, swapped 6 | doubted groups wrong 0/0, others wrong 4/64
+[  69s] maths swap of 3:  36.3 tok/s | 2.64 words a round | ms: draft 9, M1 works 39, M5 waits 12, M5 works 46 | line broke 12/45, swapped 4 | doubted groups wrong 0/0, others wrong 9/44
+[  69s]   it says: '# Train Catch-Up Problem\n\n## Given Information\n- **Train 1:** Departs at 09:10, speed = 72 km/h\n- **Train 2:** Departs at 09:40, speed = 96 km/h\n- Both travel in the same direction on the same track\n\n---\n\n## Step 1: Find the head '
+[  76s] chat  turns of 4:  18.9 tok/s | 2.55 words a round | ms: draft 10, M1 works 51, M5 waits 64, M5 works 62
+[  84s] chat  line of 1:  17.9 tok/s | 1.00 words a round | ms: draft 9, M1 works 21, M5 waits 5, M5 works 35 | line broke 32/119, swapped 0 | doubted groups wrong 0/0, others wrong 0/118
+[  91s] chat  line of 2:  17.9 tok/s | 1.63 words a round | ms: draft 11, M1 works 30, M5 waits 16, M5 works 53 | line broke 41/73, swapped 0 | doubted groups wrong 15/15, others wrong 11/57
+[  98s] chat  line of 3:  19.8 tok/s | 2.12 words a round | ms: draft 11, M1 works 40, M5 waits 27, M5 works 52 | line broke 42/56, swapped 0 | doubted groups wrong 8/8, others wrong 23/47
+[ 105s] chat  swap of 2:  19.1 tok/s | 1.59 words a round | ms: draft 10, M1 works 30, M5 waits 15, M5 works 44 | line broke 43/75, swapped 13 | doubted groups wrong 0/0, others wrong 18/74
+[ 113s] chat  swap of 3:  16.1 tok/s | 2.16 words a round | ms: draft 18, M1 works 40, M5 waits 22, M5 works 75 | line broke 33/55, swapped 15 | doubted groups wrong 0/0, others wrong 13/54
+[ 113s]   it says: '# Bringing It Up Without Starting a Fight\n\n## Set the Right Tone\n\n- **Pick a calm moment** — not right when they cancel, and not over text if you can help it\n- **Frame it as curiosity, not accusation** — "I\'ve noticed" rather than'
+[ 113s] turns of 4: average 22.7 tok/s
+[ 113s] line of 1: average 21.1 tok/s
+[ 113s] line of 2: average 26.2 tok/s
+[ 113s] line of 3: average 26.0 tok/s
+[ 113s] swap of 2: average 26.3 tok/s
+[ 113s] swap of 3: average 27.9 tok/s
+FINISHED 04:49:38
+M5 pressure 1
+total = 3072.00M  used = 2139.44M  free = 932.56M  (encrypted)
+M1 pressure 1
+=== 04:49:38 +1689s FINISHED
