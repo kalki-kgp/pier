@@ -326,6 +326,26 @@ class TwoMacs(unittest.TestCase):
         self.assertEqual(len(self.check(w, mx.random.randint(4, 512, (6000,)).tolist(), n=5)[0]), 5)
 
 
+class Memory(unittest.TestCase):
+    def test_nothing_stays_behind(self):
+        """However long the questions and answers were, only the conversations kept on purpose stay."""
+        mx.random.seed(2)
+        a, b = stages(tiny(), 3)
+        w = Writer(Front(a), b, lambda before, ids: None)
+
+        def ask(n, turn):
+            w.write([5 + i % 400 for i in range(n)], 12, Sampler(0), (), lambda new: False, turn)
+            return mx.get_active_memory(), mx.get_cache_memory()
+        first = ask(50, 0)[0]
+        for n in (900, 60, 1500, 333, 1100):
+            held, spare = ask(n, 0)
+            self.assertLess(abs(held - first), 1e6)
+            self.assertLess(spare, 1e6)
+        kept = max(ask(n, n - 4)[0] for n in (1500, 1501, 1502))
+        for n in (700, 1503, 400, 1504, 1505):
+            self.assertLess(ask(n, n - 4)[0], kept * 1.02)
+
+
 class Api(unittest.TestCase):
     """Both worker processes as pierd starts them, asked over HTTP."""
 

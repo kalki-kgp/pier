@@ -177,6 +177,8 @@ def help_out(wire, stage):
             wire.send({}, front.get())
         elif op in ("reset", "mark", "recall", "forget"):
             getattr(front, op)(**head)
+            if op == "reset":
+                mx.clear_cache()
         else:
             raise ValueError(f"Unknown request {op}")
 
@@ -325,8 +327,12 @@ class Writer:
         t1, self.rounds, self.waited = time.perf_counter(), 0, 0.0
         if not (show(out[:]) or out[0] in ends or limit <= 1):
             (self._line if self.line else self._turns)(prompt, out, limit, pick, ends, show)
+        write_s = time.perf_counter() - t1
         self.front.drain()
-        return {"read_s": t1 - t0, "read": read, "write_s": time.perf_counter() - t1, "words": len(out),
+        self.front.reset()                   # the next question starts from a mark, not from here
+        self.back.reset()
+        mx.clear_cache()
+        return {"read_s": t1 - t0, "read": read, "write_s": write_s, "words": len(out),
                 "rounds": self.rounds, "waited": self.waited}
 
     def _read(self, prompt, turn):

@@ -17,6 +17,7 @@ import mlx.core as mx
 from mlx_lm import server
 from mlx_lm.utils import _download, load_model, load_tokenizer
 
+from pierd import hardware
 from pierd.fetch import META, fetch
 
 
@@ -59,6 +60,7 @@ def main():
     group = mx.distributed.init(backend="ring", strict=True)
     print(f"rank {group.rank()} of {group.size()} connected", file=sys.stderr, flush=True)
     server.sharded_load = sharded_load
+    hardware.limit_spare_memory()
     sys.argv = ["mlx_lm.server", "--model", os.environ["PIER_REPO"], "--pipeline",
                 "--host", "127.0.0.1", "--port", os.environ.get("PIER_SHARD_PORT", "52510")]
     server.main()

@@ -104,6 +104,13 @@ def memory_used_bytes() -> int:
     return used * page
 
 
+def limit_spare_memory() -> None:
+    """MLX keeps the memory of finished work for later, with no limit of its own. Every request has
+    another size, so little of it is ever used again, and it grew by gigabytes within minutes."""
+    import mlx.core as mx
+    mx.set_cache_limit(512 * 1024**2)
+
+
 def gpu_budget_bytes() -> int:
     """How much memory Metal will let a model take on this Mac (recommendedMaxWorkingSetSize)."""
     try:

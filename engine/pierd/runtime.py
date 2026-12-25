@@ -98,6 +98,7 @@ class Runtime:
         self._unload()
         self.state = "loading"
         budget = hardware.gpu_budget_bytes()
+        hardware.limit_spare_memory()
         model, tokenizer = load(repo)
         weights = sum(v.nbytes for _, v in _flatten(model.parameters()))
         if weights > budget:
@@ -153,6 +154,7 @@ class Runtime:
             pass
         finally:
             self.active -= 1
+            mx.clear_cache()
 
 
 def _flatten(tree, prefix=""):

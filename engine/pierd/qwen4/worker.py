@@ -25,6 +25,7 @@ import mlx.core as mx
 from huggingface_hub import snapshot_download
 from mlx_lm.tokenizer_utils import load as load_tokenizer
 
+from .. import hardware
 from ..chat import ChatHandler, Speech
 from ..fetch import META, fetch
 from ..runtime import Cancelled, Runtime
@@ -42,6 +43,7 @@ def say(rank: int, what: str):
 def pin_memory():
     """Keep the layers in memory for the GPU between requests."""
     mx.set_wired_limit(int(mx.device_info()["max_recommended_working_set_size"]))
+    hardware.limit_spare_memory()
 
 
 def drafter_files(repo: str, revision: str) -> Path:
@@ -239,7 +241,8 @@ class Qwen4(Runtime):
             self.peak_bytes = mx.get_peak_memory()
             say(0, f"answered: read {t['read']} of {len(prompt)} tokens in {t['read_s']:.2f} s, wrote {t['words']} at "
                    f"{(t['words'] - 1) / max(t['write_s'], 1e-9):.1f} a second, {t['words'] / max(t['rounds'], 1):.1f} a round, "
-                   f"waited {t['waited'] / max(t['write_s'], 1e-9):.0%}, peak {self.peak_bytes / 1e9:.1f} GB")
+                   f"waited {t['waited'] / max(t['write_s'], 1e-9):.0%}, holds {mx.get_active_memory() / 1e9:.2f} GB, "
+                   f"peak {self.peak_bytes / 1e9:.1f} GB")
             s.finish(talk.reason, len(prompt), t["words"])
         except Cancelled:
             pass
