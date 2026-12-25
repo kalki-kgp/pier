@@ -287,5 +287,6 @@ def build(args, weights, lo, hi):
         return {"group_size": dims // mine[f"{path}.scales"].shape[-1], "bits": mine[f"{path}.weight"].shape[-1] * 32 // dims}
     nn.quantize(s, class_predicate=packing)
     s.load_weights(list(mine.items()))
+    s.eval()                                 # else the recurrent layers take mlx-lm's slow route for training
     mx.eval(s.parameters())
     return s

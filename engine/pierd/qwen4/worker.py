@@ -45,6 +45,14 @@ def pin_memory():
     mx.set_wired_limit(int(mx.device_info()["max_recommended_working_set_size"]))
 
 
+def drafter_files(repo: str, revision: str) -> Path:
+    want = {"revision": revision, "allow_patterns": ["*.safetensors", "*.json"]}
+    try:
+        return Path(snapshot_download(repo, local_files_only=True, **want))  # works without internet
+    except Exception:
+        return Path(snapshot_download(repo, **want))
+
+
 def find(repo: str) -> Path:
     """The model's folder, downloading what is missing."""
     try:
@@ -174,8 +182,7 @@ class Qwen4(Runtime):
         del weights
         drafter = None
         if found := DRAFTERS.get((args.hidden_size, n)):
-            where = Path(snapshot_download(found[0], revision=found[1], allow_patterns=["*.safetensors", "*.json"]))
-            drafter = Drafter(where, words, back.lm_head)
+            drafter = Drafter(drafter_files(*found), words, back.lm_head)
             if min(drafter.taps) < first:    # it listens to layers that aren't on this Mac
                 drafter = None
         if wire is not None:
@@ -188,8 +195,7 @@ class Qwen4(Runtime):
         self.ends = {*self.tokenizer.eos_token_ids, *(eos if isinstance(eos, list) else [eos])}
         self.advice, self.repo = advice, repo
         self.writer = Writer(front, back, table, drafter)
-        # A few words now: a problem shows here, and the first request finds everything warm.
-        self.writer.write(list(range(100, 164)), 12, Sampler(), (), lambda words: False)
+        self.writer.warm_up()
         mx.clear_cache()
         self.weights_bytes, self.loaded_at, self.state = mx.get_active_memory(), time.time(), "ready"
         say(0, f"layers {self.count}-{n - 1}, {self.weights_bytes / 1e9:.2f} GB"
@@ -234,7 +240,8 @@ class Qwen4(Runtime):
             self.last_prompt_tps = t["read"] / t["read_s"]
             self.peak_bytes = mx.get_peak_memory()
             say(0, f"answered: read {t['read']} of {len(prompt)} tokens in {t['read_s']:.2f} s, wrote {t['words']} at "
-                   f"{(t['words'] - 1) / max(t['write_s'], 1e-9):.1f} a second, peak {self.peak_bytes / 1e9:.1f} GB")
+                   f"{(t['words'] - 1) / max(t['write_s'], 1e-9):.1f} a second, {t['words'] / max(t['rounds'], 1):.1f} a round, "
+                   f"waited {t['waited'] / max(t['write_s'], 1e-9):.0%}, peak {self.peak_bytes / 1e9:.1f} GB")
             s.finish(talk.reason, len(prompt), t["words"])
         except Cancelled:
             pass

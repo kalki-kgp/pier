@@ -29,10 +29,16 @@ CONFIG = dict(model_type="qwen4_moe", text_config=dict(
     hidden_size=64, num_hidden_layers=8, num_attention_heads=4, num_key_value_heads=2, head_dim=32, vocab_size=512,
     rms_norm_eps=1e-6, rope_parameters={"rope_theta": 1e7, "partial_rotary_factor": .25}, eos_token_id=3, num_experts=8,
     num_experts_per_tok=2, moe_intermediate_size=64, shared_expert_intermediate_size=64, linear_num_key_heads=2,
-    linear_num_value_heads=4, linear_key_head_dim=16, linear_value_head_dim=16, linear_conv_kernel_dim=4, hc_count=4,
+    linear_num_value_heads=4, linear_key_head_dim=128, linear_value_head_dim=32, linear_conv_kernel_dim=4, hc_count=4,
     hc_lowrank=16, indexer_n_heads=2, indexer_kv_heads=1, indexer_head_dim=32, indexer_budget=32, indexer_compress_ratio=4,
     ngram_size=3, heads_per_ngram=8, ngram_vocab_size_base=2000, ple_embed_dim=1024, ple_layer_ids=[2],
     output_gate_type="sigmoid"))
+
+
+def tiny():
+    m = Model(ModelArgs.from_dict(CONFIG))
+    m.eval()
+    return m
 
 
 def stages(model, *cuts):
@@ -41,6 +47,7 @@ def stages(model, *cuts):
     for lo, hi in zip(edges, edges[1:]):
         s = Stage(a, lo, hi)
         s.load_weights(list(pick(w, lo, hi, a.num_hidden_layers)))
+        s.eval()
         out.append(s)
     return out
 
@@ -69,7 +76,7 @@ def shrink(model, expert_bits, bits):
 class Layers(unittest.TestCase):
     def setUp(self):
         mx.random.seed(0)
-        self.m = Model(ModelArgs.from_dict(CONFIG))
+        self.m = tiny()
         mx.eval(self.m.parameters())
         self.ids = mx.random.randint(4, 512, (1, 90))
 
@@ -147,7 +154,9 @@ class Layers(unittest.TestCase):
             Given.rows = Grams(args, DiskTable(d, args))([], words)
             self.close(self.m.model.layers[1].ple.ple_embedding(self.ids), Given.rows, 1e-6)
             w = read(d, args)
-            self.close(self.m(self.ids, self.m.make_cache()), run([build(args, w, 0, 3), build(args, w, 3, 8)], self.ids))
+            parts = [build(args, w, 0, 3), build(args, w, 3, 8)]
+            self.assertFalse(any(m.training for p in parts for m in p.modules()))  # training mode is 10 times slower
+            self.close(self.m(self.ids, self.m.make_cache()), run(parts, self.ids))
 
 
 class Dice(unittest.TestCase):
@@ -209,7 +218,7 @@ class TwoMacs(unittest.TestCase):
         cls.dir, cls.home = Path(cls.tmp.name, "model"), Path(cls.tmp.name, "home")
         cls.dir.mkdir()
         cls.home.mkdir()
-        cls.m = Model(ModelArgs.from_dict(CONFIG))
+        cls.m = tiny()
         shrink(cls.m, 4, 4)
         save(cls.dir, dict(tree_flatten(cls.m.parameters())))
         cls.args = text_args(CONFIG)
@@ -273,7 +282,7 @@ class TwoMacs(unittest.TestCase):
                     self.check(w, prompt, pick=Sampler(.8, .95, 20, seed=3))
                     self.assertEqual(len(self.check(w, prompt, n=1)[0]), 1)
                     got, _ = self.check(w, prompt, stop_at=7)
-                    self.assertLess(len(got), 14)
+                    self.assertLess(len(got), 7 + 8)  # it ends with the group that reached 7 words
                     end = self.truth(prompt, 30)[20]
                     got, _ = self.check(w, prompt, ends={end})
                     self.assertEqual(got.index(end), len(got) - 1)
@@ -329,7 +338,7 @@ class Api(unittest.TestCase):
         folder.mkdir(parents=True)
         (home / "hub/models--test--tiny/refs").mkdir()
         (home / "hub/models--test--tiny/refs/main").write_text("abc")
-        m = Model(ModelArgs.from_dict(CONFIG))
+        m = tiny()
         shrink(m, 4, 4)
         save(folder, dict(tree_flatten(m.parameters())))
         tok = Tokenizer(models.WordLevel({**{f"w{i}": i for i in range(508)}, "<think>": 508, "</think>": 509, "<end>": 3 + 507, "<unk>": 511}, "<unk>"))

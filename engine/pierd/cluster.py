@@ -106,7 +106,7 @@ class Shard:
         code = self.proc.wait()
         if self.state != "stopped":
             self.state = "error"
-            self.error = last or f"Shard exited ({code})"
+            self.error = last or "The model stopped unexpectedly" + (", maybe out of memory" if code == -9 else "")
 
     def stop(self):
         self.state = "stopped"

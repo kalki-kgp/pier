@@ -5,8 +5,10 @@ group of guessed words, the helper (the first layers) is already working on the 
 the guesses change on the way, the group in flight is cut at the first changed word and the new
 guesses follow behind it, so the line rarely stops.
 
-Every word is chosen by the full model. Guesses only decide how fast it goes, never what it says:
-the random choice for word number i depends on the seed and on i alone (Sampler).
+Every word is chosen by the full model, and the random choice for word number i depends only on the
+seed and on i (Sampler), so guesses decide how fast it goes and not what it says. The one exception
+is rounding: when two words are as good as equal, the size of a group can tip the balance. At full
+precision every group size writes the same text.
 """
 
 import json
@@ -24,9 +26,7 @@ import numpy as np
 from .draft import load_draft
 from .stage import Given
 
-GROUP = 2    # words per group on the line; 3 was faster on maths and slower on prose
-BLOCK = 4    # words per check on one Mac
-CHUNK = 512  # prompt words per pass
+CHUNK = 1024  # prompt words per pass
 MARKS = 2    # conversations kept ready to carry on
 
 _KINDS = {"uint32": np.uint32, "int32": np.int32, "float16": np.float16, "float32": np.float32,
@@ -256,6 +256,33 @@ class Drafter:
         return self.m.propose(ids, self.context, self.cache, pick.guess(at, self.m.config.vocab_size))[0].tolist()
 
 
+class Pace:
+    """How many words to check at once. More is better while the guesses are good, as on code; on
+    prose most of a big group is thrown away. Decided anew for every group, from how many of the
+    latest guesses were right and what one more word costs on this Mac."""
+
+    def __init__(self, sizes, redo):
+        self.sizes, self.redo = sizes, redo  # redo: what a wrong guess costs on top, in groups
+        self.extra = .15                     # what one more word costs, against a group's fixed cost
+        self.start()
+
+    def start(self):
+        self.right, self.tried = 3.0, 4.0
+
+    def saw(self, good, guessed):
+        if guessed:
+            self.right = .9 * self.right + good
+            self.tried = .9 * self.tried + min(good + 1, guessed)
+
+    def size(self):
+        p = min(self.right / self.tried, .995)
+
+        def words_per_time(n):
+            all_right = p ** (n - 1)
+            return (1 - p ** n) / (1 - p) / ((1 + self.extra * n) * (1 + self.redo * (1 - all_right)))
+        return max(self.sizes, key=words_per_time)
+
+
 class Mark:
     def __init__(self, slot, ids, back, context):
         self.slot, self.ids, self.back, self.context = slot, ids, back, context
@@ -268,21 +295,39 @@ class Writer:
         self.front, self.back, self.grams, self.drafter = front, back, grams, drafter
         self.taps = drafter.taps if drafter else ()
         self.marks: list[Mark] = []          # least recently used first
+        self.line = isinstance(front, Helper) and drafter is not None
+        self.pace = Pace(range(2, 4), 1) if self.line else Pace(range(2, 9), 0)
+        self.rounds, self.waited = 0, 0.0
+
+    def warm_up(self):
+        """A few words now, so that a problem shows here and the first request finds everything
+        warm; and how long groups of two sizes take, for the pace."""
+        words, sizes = list(range(100, 164)), self.pace.sizes
+        took = {}
+        for n in (sizes[0], sizes[0], sizes[-1]):
+            self.pace.sizes = [n]
+            t = self.write(words, 24, Sampler(), (), lambda new: False)
+            took[n] = t["write_s"] / max(t["rounds"], 1)
+        self.pace.sizes = sizes
+        each = (took[sizes[-1]] - took[sizes[0]]) / (sizes[-1] - sizes[0])
+        self.pace.extra = min(max(each / max(took[sizes[0]] - sizes[0] * each, 1e-6), .02), 1)
 
     def write(self, prompt, limit, pick, ends, show, turn=0):
         """Writes until a word in `ends`, `limit` words, or `show(words)` returning True; it gets
         words as soon as they are certain. `turn`: how many words of the prompt the next question
-        will start with too. Returns {read_s, read, write_s, words}."""
+        will start with too. Returns {read_s, read, write_s, words, rounds, waited}; the last is
+        how long the main Mac had nothing to do but wait for the helper while writing."""
         self.front.drain()                   # a request that failed half way may have left some
+        self.pace.start()
         t0 = time.perf_counter()
         scores, read = self._read(prompt, turn)
         out = [pick(scores, 0).item()]
-        t1 = time.perf_counter()
+        t1, self.rounds, self.waited = time.perf_counter(), 0, 0.0
         if not (show(out[:]) or out[0] in ends or limit <= 1):
-            line = isinstance(self.front, Helper) and self.drafter
-            (self._line if line else self._turns)(prompt, out, limit, pick, ends, show)
+            (self._line if self.line else self._turns)(prompt, out, limit, pick, ends, show)
         self.front.drain()
-        return {"read_s": t1 - t0, "read": read, "write_s": time.perf_counter() - t1, "words": len(out)}
+        return {"read_s": t1 - t0, "read": read, "write_s": time.perf_counter() - t1, "words": len(out),
+                "rounds": self.rounds, "waited": self.waited}
 
     def _read(self, prompt, turn):
         """Reads the prompt, carrying on from the longest earlier one it starts with."""
@@ -330,6 +375,7 @@ class Writer:
         mx.async_eval(best, self.back.state, seen)
         best = best.tolist()
         good = next((i for i, w in enumerate(ids[1:]) if w != best[i]), len(ids) - 1)
+        self.rounds += 1
         return ids[1:good + 1] + [best[good]], good, seen
 
     @staticmethod
@@ -344,7 +390,7 @@ class Writer:
         """One group at a time through all layers."""
         keep = None
         while True:
-            guess = self.drafter.guess(out[-1], BLOCK - 1, pick, len(out)) if self.drafter else []
+            guess = self.drafter.guess(out[-1], self.pace.size() - 1, pick, len(out)) if self.drafter else []
             ids = [out[-1]] + guess
             self.front.ask(mx.array([ids]), self.grams(prompt + out[:-1], ids), keep, 0, True)
             if keep is not None:
@@ -353,6 +399,7 @@ class Writer:
             if self._add(out, new, limit, ends, show):
                 return
             keep = good + 1
+            self.pace.saw(good, len(guess))
             if self.drafter:
                 self.drafter.saw(seen, keep)
 
@@ -367,27 +414,33 @@ class Writer:
             flying.append(ids)
 
         def restart(keep=None, drop=0):      # nothing useful in flight: two new groups at once
-            g = d.guess(out[-1], 2 * GROUP - 1, pick, len(out))
-            send([out[-1]] + g[:GROUP - 1], keep, drop)
-            send(g[GROUP - 1:])
+            n = self.pace.size()
+            g = d.guess(out[-1], 2 * n - 1, pick, len(out))
+            send([out[-1]] + g[:n - 1], keep, drop)
+            send(g[n - 1:])
 
         restart()
         while True:
+            t = time.perf_counter()
             for _ in range(stale):
                 front.get()
             stale, streams = 0, front.get()
+            self.waited += time.perf_counter() - t
             ids, after = flying
             new, good, seen = self._check(streams[:, :len(ids)], ids, out, pick)  # it may have been cut since
             if self._add(out, new, limit, ends, show):
                 return
             d.saw(seen, good + 1)
             flying.pop(0)
-            if good + 1 == len(ids) and after[0] == new[-1]:  # all right so far: one more group onto the line
-                g = d.guess(out[-1], len(after) - 1 + GROUP, pick, len(out))
+            right = good + 1 == len(ids) and after[0] == new[-1]
+            self.pace.saw(good + right, len(ids))  # the first word of the next group was a guess too
+            if right:                        # one more group onto the line
+                n = self.pace.size()
+                g = d.guess(out[-1], len(after) - 1 + n, pick, len(out))
                 same = next((i for i, (x, y) in enumerate(zip(g, after[1:])) if x != y), len(after) - 1)
                 if same < len(after) - 1:    # it now thinks otherwise: cut the flying group there
                     flying[0] = after[:same + 1]
-                    send(g[same:same + GROUP], keep=same + 1)
+                    send(g[same:same + n], keep=same + 1)
                 else:
                     send(g[same:])
             else:

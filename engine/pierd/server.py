@@ -17,6 +17,8 @@ from .link import Link
 from .pairing import Pairing
 
 STARTED = time.time()
+HAS_TEXT = re.compile(rb'^data: .*"(?:content|reasoning)": ?"[^"]')
+COUNT = re.compile(rb'"completion_tokens": ?(\d+)')
 PASSED_ON = "X-Pier-Passed-On"  # so two idle Macs can't send a request back and forth
 
 
@@ -77,12 +79,17 @@ class Node:
             found = find()
         if not found:
             raise LookupError(f"{repo} isn't downloaded")
-        self.asked = found.get("on_id")
-        if where := self.asked:              # the Mac that has it takes over from here
-            peer = next(p for p in self.partners() if p["id"] == where)
+        before, self.asked = self.asked, found.get("on_id")
+        if before and before != self.asked:  # this replaces what this Mac had started over there
+            if peer := next((p for p in self.partners() if p["id"] == before), None):
+                self.ask(peer, "stop", 20)
+                self.discovery.refresh(peer)
+        if self.asked:                       # the Mac that has it takes over from here
+            peer = next(p for p in self.partners() if p["id"] == self.asked)
             self.cluster.stop()
             self.runtime.unload()
             self.ask(peer, "serve", repo=repo, spread=spread)
+            self.discovery.refresh(peer)
         elif found["qwen4"]:
             self._free_memory()
             self.cluster.start_qwen4(repo, found["qwen4"], self.partners(), spread)
@@ -108,6 +115,7 @@ class Node:
         try:
             if who:
                 self.ask(who, "stop", 20)    # it tells its helpers, this Mac too if it is one
+                self.discovery.refresh(who)
         finally:
             self.cluster.stop()
             self.runtime.unload()
@@ -120,8 +128,8 @@ class Node:
         if self.cluster.role or self.runtime.state != "idle":
             return None
         return next((p for p in self.partners() if p["link"] != "same" and p["info"].get("role") != "member"
-                     and (p["info"].get("model") and p["info"].get("model_state") in ("ready", "loading")
-                          or p["id"] == self.asked and p["info"].get("model_state") == "error")), None)
+                     and (state := (p["info"].get("serving") or {}).get("state"))
+                     and (state in ("ready", "loading") or state == "error" and p["id"] == self.asked)), None)
 
     # ---- the encrypted link: who may connect, and what they may ask for
     def _link_key(self, identity: str) -> bytes | None:
@@ -164,12 +172,19 @@ class Node:
             "free_budget_bytes": hardware.free_budget_bytes(),
             "model": cl["repo"] if cl else rt.repo if rt.state == "ready" else None,
             "model_state": cl["state"] if cl else rt.state,
-            "error": cl["error"] if cl else rt.error,
             "role": cl["role"] if cl else None,
             "layers": cl["layers"] if cl else None,
             "progress": cl["progress"] if cl else None,
-            "last_tps": self.cluster.stats["last_tps"] if cl else rt.last_tps,
+            "serving": self._serving(cl),
         }
+
+    def _serving(self, cl: dict | None) -> dict:
+        """The part of the runtime's figures that a paired Mac offering this model shows too."""
+        rt = self.runtime.snapshot()
+        if cl:
+            rt = {**rt, "state": cl["state"], "error": cl["error"], "repo": cl["repo"],
+                  "loaded_at": cl["loaded_at"], **self.cluster.stats}
+        return {k: rt.get(k) for k in ("state", "error", "repo", "loaded_at", "active", "served", "tokens_out", "last_tps")}
 
     def status(self) -> dict:
         info = self.info()
@@ -177,14 +192,10 @@ class Node:
         cl = self.cluster.snapshot()
         if cl and cl["role"] == "coordinator":
             # The split model is what this Mac serves; show it as the runtime.
-            rt = {**rt, "state": cl["state"], "error": cl["error"], "repo": cl["repo"],
-                  "loaded_at": cl["loaded_at"], "weights_bytes": 0, "last_prompt_tps": None,
-                  **self.cluster.stats}
+            rt = {**rt, **info["serving"], "weights_bytes": 0, "last_prompt_tps": None}
         elsewhere = self.serving_elsewhere()
         if elsewhere:
-            theirs = elsewhere["info"]
-            rt = {**rt, "state": theirs["model_state"], "error": theirs.get("error"),
-                  "repo": theirs["model"], "last_tps": theirs.get("last_tps")}
+            rt = {**rt, **elsewhere["info"]["serving"]}
         peers = self.peers()
         reachable = [p for p in peers if p.get("reachable")]
         # A node on this same Mac shares its RAM, so only other machines add to the pool.
@@ -289,7 +300,7 @@ def make_handler(node: Node):
                     split = node.cluster.snapshot()
                     rt = split if split and split["role"] == "coordinator" else node.runtime.snapshot()
                     if elsewhere := node.serving_elsewhere():
-                        rt = {"state": elsewhere["info"]["model_state"], "repo": elsewhere["info"]["model"], "loaded_at": 0}
+                        rt = elsewhere["info"]["serving"]
                     data = [{"id": rt["repo"], "object": "model", "created": int(rt["loaded_at"] or 0),
                              "owned_by": "pier"}] if rt["state"] == "ready" else []
                     return self._json(200, {"object": "list", "data": data})
@@ -405,21 +416,29 @@ def make_handler(node: Node):
                 self.end_headers()
                 self.close_connection = sent = True
                 chunks, tokens, first, last = 0, None, None, None
-                while line := resp.readline():
-                    self.wfile.write(line)
-                    if line.startswith(b"data: {") and b'"delta"' in line:
-                        self.wfile.flush()
-                        chunks += 1
-                        last = time.time()
-                        first = first or last
-                    if b'"completion_tokens"' in line:  # one chunk can carry several words
-                        m = re.search(rb'"completion_tokens": ?(\d+)', line)
-                        tokens = int(m[1]) if m else None
+                whole = not body.get("stream") or resp.status != 200
+                try:
+                    while line := resp.readline():
+                        self.wfile.write(line)
+                        if line.startswith(b"data:"):
+                            self.wfile.flush()
+                            whole = whole or b"[DONE]" in line
+                        if HAS_TEXT.search(line):
+                            chunks, last = chunks + 1, time.time()
+                            first = first or last
+                        if m := COUNT.search(line):  # one chunk can carry several words
+                            tokens = int(m[1])
+                except (ConnectionResetError, http.client.HTTPException):
+                    pass
+                if not whole:                # tell the client, or it would take this for the full answer
+                    time.sleep(0.5)          # the reason arrives a moment after the connection drops
+                    self.wfile.write(f"data: {json.dumps({'error': {'message': problem(), 'type': 'server_error'}})}\n\n".encode())
+                    return
                 tokens = tokens or chunks
                 if resp.status == 200 and stats:
                     stats["served"] += 1
                     stats["tokens_out"] += tokens
-                    if chunks > 4 and tokens > 8:
+                    if chunks > 4 and tokens > 8 and last > first:
                         stats["last_tps"] = (tokens - 1) / (last - first)
             except (BrokenPipeError, ConnectionResetError):
                 pass

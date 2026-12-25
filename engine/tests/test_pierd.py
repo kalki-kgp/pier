@@ -14,6 +14,7 @@ from pierd import net
 from pierd.cluster import plan_split
 from pierd.link import Link, Tunnel
 from pierd.pairing import Pairing
+from pierd.runtime import Stream
 from pierd.server import Node, serve
 
 GB = 10**9
@@ -143,6 +144,111 @@ class Http(unittest.TestCase):
         self.assertEqual(self.ask("POST", "/pier/unload")[0], 200)
         self.assertEqual(self.ask("GET", "/v1/models", Origin="http://localhost:3000")[0], 200)
         self.assertEqual(self.ask("GET", "/v1/models", Host="my-mac.local:52500")[0], 200)
+
+
+class FakeRuntime:
+    """Says the same few words to every question."""
+
+    def __init__(self):
+        self.repo, self.state = None, "idle"
+
+    def snapshot(self):
+        return {"state": self.state, "error": None, "repo": self.repo, "loaded_at": 1.0, "active": 0, "served": 3,
+                "tokens_out": 0, "last_tps": 12.5}
+
+    def load(self, repo):
+        self.repo, self.state = repo, "ready"
+
+    def unload(self):
+        self.repo, self.state = None, "idle"
+
+    def generate(self, messages, params):
+        s = Stream()
+        for w in ("Hello ", "from ", "B"):
+            s.put(w)
+        s.finish("stop", 4, 3)
+        return s
+
+
+class TwoNodes(unittest.TestCase):
+    """Two pierds on this Mac that take each other for another Mac."""
+
+    def setUp(self):
+        d, self.nodes = Path(tempfile.mkdtemp()), []
+        ports = [free_port(), free_port()]
+        for me, port in zip("ab", ports):
+            found = mock.Mock()
+            found.unreachable.return_value = []
+            node = Node(me, f"Mac {me.upper()}", port, FakeRuntime(), found, d / f"{me}.json")
+            self.nodes.append(node)
+        self.a, self.b = self.nodes
+        for node, other in ((self.a, self.b), (self.b, self.a)):
+            node.pairing.key = lambda _id: b"k" * 32
+            node.cluster.pair_key = node.pairing.key
+            node.peers = (lambda o: lambda: [{"id": o.id, "ip": "127.0.0.1", "port": o.port, "iface": None, "link": "usb",
+                                              "reachable": True, "paired": True, "info": o.info()}])(other)
+            node.cluster.peers = node.peers
+            node.link.start()
+            httpd = serve(node)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            self.addCleanup(httpd.server_close)
+            self.addCleanup(httpd.shutdown)
+        shelf = {self.a.port: [], self.b.port: [{"repo": "x/big", "fit": "fits", "splittable": False, "qwen4": None, "path": "/p"}]}
+        self.shelf = shelf
+        patch = mock.patch("pierd.models.list_local", lambda: list(shelf[self.asking]))
+        self.asking = self.a.port
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def ask(self, node, method, path, **body):
+        c = http.client.HTTPConnection("127.0.0.1", node.port, timeout=10)
+        c.request(method, path, json.dumps(body) if method == "POST" else None)
+        r = c.getresponse()
+        data = r.read().decode()
+        return r.status, data if body.get("stream") else json.loads(data)
+
+    def test_a_model_on_the_other_mac(self):
+        # Each Mac's own list, by who is being asked: the link thread of B answers for B.
+        real = self.b._link_op
+
+        def as_b(op, who, msg):
+            self.asking = self.b.port
+            try:
+                return real(op, who, msg)
+            finally:
+                self.asking = self.a.port
+        self.b.link.handle = as_b
+        self.assertEqual(self.ask(self.a, "POST", "/pier/load", repo="x/none")[0], 404)
+        self.assertEqual(self.ask(self.a, "POST", "/pier/load", repo="x/big"), (200, {"ok": True}))
+        self.assertEqual((self.b.runtime.repo, self.a.runtime.repo), ("x/big", None))
+        status = self.ask(self.a, "GET", "/pier/status")[1]
+        self.assertEqual((status["runtime"]["state"], status["runtime"]["repo"], status["runtime"]["last_tps"], status["server"]["on"]),
+                         ("ready", "x/big", 12.5, "Mac B"))
+        shown = [(m["repo"], m.get("on")) for m in self.ask(self.a, "GET", "/pier/models/local")[1]]
+        self.assertEqual(shown, [("x/big", "Mac B")])
+        self.assertEqual(self.ask(self.a, "GET", "/v1/models")[1]["data"][0]["id"], "x/big")
+        say = {"messages": [{"role": "user", "content": "hi"}]}
+        self.assertEqual(self.ask(self.a, "POST", "/v1/chat/completions", **say)[1]["choices"][0]["message"]["content"], "Hello from B")
+        self.assertTrue(self.ask(self.a, "POST", "/v1/chat/completions", stream=True, **say)[1].rstrip().endswith("[DONE]"))
+        self.assertEqual(self.ask(self.a, "POST", "/pier/unload")[0], 200)
+        self.assertIsNone(self.b.runtime.repo)
+        self.assertEqual(self.ask(self.a, "POST", "/v1/chat/completions", **say)[0], 503)
+
+    def test_a_cut_answer_says_so(self):
+        srv = socket.create_server(("127.0.0.1", 0))
+
+        def half():
+            c, _ = srv.accept()
+            c.recv(65536)
+            c.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {"choices": [{"delta": {"content": "Once"}}]}\n\n')
+            c.close()
+        threading.Thread(target=half, daemon=True).start()
+        self.a.cluster.role = "coordinator"
+        self.a.cluster.shard = mock.Mock(state="ready", repo="x/y", error="Lost the connection to the other Mac", split=[1, 1], rank=0)
+        with mock.patch("pierd.server.SHARD_HTTP", srv.getsockname()[1] - self.a.port):
+            got = self.ask(self.a, "POST", "/v1/chat/completions", stream=True, messages=[{"role": "user", "content": "hi"}])[1]
+        self.assertIn("Once", got)
+        self.assertIn('"error": {"message": "Lost the connection', got)
 
 
 class Paths(unittest.TestCase):

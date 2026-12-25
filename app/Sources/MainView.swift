@@ -195,7 +195,7 @@ struct PlayButton: View {
                 .frame(width: Chrome.capsuleHeight, height: Chrome.capsuleHeight)
                 .chromeGlassCircle()
                 .help("Loading the model")
-        } else if state == "ready" || engine.status?.split != nil {
+        } else if state == "ready" {
             ChromeCircleButton(symbol: "stop.fill", help: engine.status?.server.on.map { "Stop the model on \($0)" } ?? "Stop serving") { engine.stop() }
         } else {
             ChromeCircleButton(symbol: "play.fill", help: engine.selectedRepo == nil ? "Get a model first" : "Load the model and serve it") {

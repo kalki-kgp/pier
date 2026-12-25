@@ -81,6 +81,17 @@ class Discovery:
                             del self.peers[name]
             time.sleep(2)
 
+    def refresh(self, peer: dict):
+        """Ask one Mac how it is now, after telling it to do something."""
+        try:
+            info = net.request(peer, "GET", "/pier/info", timeout=3)
+        except Exception:
+            return  # _poll will notice
+        with self.lock:
+            for p in self.peers.values():
+                if p["id"] == peer["id"]:
+                    p["info"] = info
+
     def unreachable(self) -> list[dict]:
         """Macs Bonjour sees that have never answered, and why."""
         with self.lock:
