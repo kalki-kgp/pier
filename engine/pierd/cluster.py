@@ -4,6 +4,9 @@ The Mac that starts it is rank 0: it runs the last layers, samples, and serves /
 proxies to its shard). Every other Mac joins as a later rank and runs earlier layers. Each
 rank is a `python -m pierd.shard` child process. They talk over mx.distributed's ring backend,
 which only listens on 127.0.0.1; link.Tunnel carries each connection to the next Mac, encrypted.
+
+Qwen4 has its own way of running (qwen4/): on one Mac when it fits, else on two that work in
+parallel. It uses the same processes, session and tunnel, with `pierd.qwen4.worker` as the child.
 """
 
 import json
@@ -17,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import hardware
+from . import hardware, net, qwen4
 from .link import Tunnel
 
 # Ports on 127.0.0.1, counted from pierd's own (52500): the rank-0 server and each rank's ring end.
@@ -58,25 +61,30 @@ EMPTY_STATS = {"active": 0, "served": 0, "tokens_out": 0, "last_tps": None}
 class Shard:
     """A running shard process on this Mac, and what its log says."""
 
-    def __init__(self, port: int, rank: int, next_port: int, split: list[int], repo: str):
+    def __init__(self, port: int, rank: int, next_port: int | None, split: list[int], repo: str, kind: str):
         self.rank, self.split, self.repo = rank, split, repo
         self.state, self.error, self.layers = "loading", None, None
         self.started = time.time()
         self.loaded_at = None
         self.progress = None  # {done, total} bytes while this Mac downloads its share
-        # Only this rank's own entry (where it listens) and the next one's (the tunnel) are used.
-        hosts = [["127.0.0.1:1"] for _ in split]
-        hosts[rank] = [f"127.0.0.1:{port + RING + rank}"]
-        hosts[(rank + 1) % len(split)] = [f"127.0.0.1:{next_port}"]
-        fd, self.hostfile = tempfile.mkstemp(prefix="pier-hosts-", suffix=".json")
-        with os.fdopen(fd, "w") as f:
-            json.dump(hosts, f)
-        env = {**os.environ, "MLX_RANK": str(rank), "MLX_HOSTFILE": self.hostfile,
-               "PIER_SPLIT": json.dumps(split), "PIER_REPO": repo,
+        self.hostfile = None
+        env = {**os.environ, "MLX_RANK": str(rank), "PIER_SPLIT": json.dumps(split), "PIER_REPO": repo,
                "PIER_SHARD_PORT": str(port + SHARD_HTTP), "PYTHONUNBUFFERED": "1"}
+        if kind == "qwen4":
+            env.update(PIER_LISTEN=str(port + RING + rank), PIER_NEXT=str(next_port or ""))
+        else:
+            # Only this rank's own entry (where it listens) and the next one's (the tunnel) are used.
+            hosts = [["127.0.0.1:1"] for _ in split]
+            hosts[rank] = [f"127.0.0.1:{port + RING + rank}"]
+            hosts[(rank + 1) % len(split)] = [f"127.0.0.1:{next_port}"]
+            fd, self.hostfile = tempfile.mkstemp(prefix="pier-hosts-", suffix=".json")
+            with os.fdopen(fd, "w") as f:
+                json.dump(hosts, f)
+            env["MLX_HOSTFILE"] = self.hostfile
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         self.log = open(LOG_DIR / f"shard-{port}-rank{rank}.log", "w")
-        self.proc = subprocess.Popen([sys.executable, "-m", "pierd.shard"], env=env,
+        module = "pierd.qwen4.worker" if kind == "qwen4" else "pierd.shard"
+        self.proc = subprocess.Popen([sys.executable, "-m", module], env=env,
                                      cwd=Path(__file__).resolve().parent.parent,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self._read, daemon=True).start()
@@ -108,10 +116,8 @@ class Shard:
                 self.proc.wait(5)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        try:
-            os.unlink(self.hostfile)
-        except OSError:
-            pass
+        if self.hostfile:
+            Path(self.hostfile).unlink(missing_ok=True)
 
     def snapshot(self) -> dict:
         return {"rank": self.rank, "state": self.state, "error": self.error, "layers": self.layers,
@@ -137,6 +143,18 @@ class Cluster:
 
     # ---- coordinator side
 
+    def start_qwen4(self, repo: str, need: dict, peers: list[dict], spread: bool = False):
+        """On this Mac alone when the model fits, else with the paired Mac that has most to offer."""
+        helper = max((p for p in peers if p["link"] != "same"), default=None,
+                     key=lambda p: (-net.RANK[p["link"]], p["info"]["free_budget_bytes"]))
+        self.stop()                          # what runs now gives its memory back first
+        me = hardware.static_info()
+        take = qwen4.plan(need, {"free": hardware.free_budget_bytes(), "budget": hardware.gpu_budget_bytes(),
+                                 "speed": hardware.bandwidth(me["chip"])},
+                          helper and {"free": helper["info"]["free_budget_bytes"], "speed": hardware.bandwidth(helper["info"]["chip"]),
+                                      "budget": helper["info"]["gpu_budget_bytes"]}, spread)
+        self._enlist(repo, [helper] if take else [], [need["layers"] - take, take] if take else [need["layers"]], "qwen4")
+
     def start(self, repo: str, peers: list[dict]):
         from huggingface_hub import HfApi, hf_hub_download
 
@@ -155,7 +173,10 @@ class Cluster:
              "speed": hardware.bandwidth(me["chip"])},
             *({"free": p["info"]["free_budget_bytes"], "budget": p["info"]["gpu_budget_bytes"],
                "speed": hardware.bandwidth(p["info"]["chip"])} for p in peers)])
+        self._enlist(repo, peers, split, "ring")
 
+    def _enlist(self, repo: str, peers: list[dict], split: list[int], kind: str):
+        """Starts this Mac's part as rank 0 and asks each peer to start its own."""
         session, key = secrets.token_hex(8), secrets.token_bytes(32)
         ring = [self.node_id] + [p["id"] for p in peers]
         with self.lock:
@@ -164,9 +185,9 @@ class Cluster:
                 for rank, peer in enumerate(peers, start=1):
                     self.link.call(peer, self.pair_key(peer["id"]),
                                    {"op": "join", "rank": rank, "ring": ring, "split": split, "repo": repo,
-                                    "session": session, "key": key.hex()}, timeout=30)
+                                    "session": session, "key": key.hex(), "kind": kind}, timeout=30)
                     self.members.append({**peer, "rank": rank, "layers_count": split[rank]})
-                self._run(0, ring, split, repo)
+                self._run(0, ring, split, repo, kind)
             except Exception:
                 self.stop()
                 raise
@@ -178,11 +199,11 @@ class Cluster:
         with self.lock:
             self.role, self.coordinator = "member", coordinator
             self.session = (msg["session"], bytes.fromhex(msg["key"]))
-            self._run(int(msg["rank"]), msg["ring"], msg["split"], msg["repo"])
+            self._run(int(msg["rank"]), msg["ring"], msg["split"], msg["repo"], msg.get("kind", "ring"))
 
     # ---- both
 
-    def _run(self, rank: int, ring: list[str], split: list[int], repo: str):
+    def _run(self, rank: int, ring: list[str], split: list[int], repo: str, kind: str):
         nxt = (rank + 1) % len(ring)
         session, key = self.session
 
@@ -191,8 +212,9 @@ class Cluster:
             if not peer:
                 raise ConnectionError("The next Mac isn't answering")
             return peer
-        self.tunnel = Tunnel(self.link, find, session, key, nxt, lambda why: self.lost(session, why))
-        self.shard = Shard(self.port, rank, self.tunnel.port, split, repo)
+        if kind == "ring" or nxt > rank:     # a Qwen4 helper only answers
+            self.tunnel = Tunnel(self.link, find, session, key, nxt, lambda why: self.lost(session, why))
+        self.shard = Shard(self.port, rank, self.tunnel and self.tunnel.port, split, repo, kind)
         # Stay awake while serving, lid open; goes away with the shard process.
         self.awake = subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(self.shard.proc.pid)])
 

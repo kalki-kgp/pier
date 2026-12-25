@@ -4,17 +4,20 @@
 import http.client
 import ipaddress
 import json
-import os
+import re
+import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import hardware, models, net
+from .chat import ChatHandler
 from .cluster import SHARD_HTTP, Cluster
 from .link import Link
 from .pairing import Pairing
 
 STARTED = time.time()
+PASSED_ON = "X-Pier-Passed-On"  # so two idle Macs can't send a request back and forth
 
 
 class Node:
@@ -27,10 +30,98 @@ class Node:
         self.link = Link(node_id, port, self._link_key, self._link_op)
         self.cluster.link, self.cluster.peers = self.link, self.peers
         self.cluster.pair_key = self.pairing.key
+        self.theirs: dict[str, tuple[float, list]] = {}  # paired Mac's id -> when asked, its models
+        self.asked: str | None = None        # the paired Mac this one last asked to serve something
 
     def peers(self) -> list[dict]:
         found = self.discovery.snapshot() if self.discovery else []
         return [{**p, "paired": p["id"] in self.pairing.keys} for p in found]
+
+    def partners(self) -> list[dict]:
+        return [p for p in self.peers() if p.get("reachable") and p["paired"]]
+
+    def ask(self, peer: dict, op: str, timeout: float = 60, **more) -> dict:
+        return self.link.call(peer, self.pairing.key(peer["id"]), {"op": op, **more}, timeout)
+
+    # ---- models here and on the paired Macs
+    def models(self) -> list[dict]:
+        """Every model these Macs can serve. A paired Mac's own ones carry `on`, its name; its list
+        is asked for in the background, so a slow Mac never holds up the app."""
+        mine = models.list_local()
+        have, out = {m["repo"] for m in mine}, mine
+        for p in self.partners():
+            asked, theirs = self.theirs.get(p["id"], (0, []))
+            if time.time() - asked > 10:
+                self.theirs[p["id"]] = (time.time(), theirs)
+                threading.Thread(target=self._ask_models, args=(p,), daemon=True).start()
+            for m in theirs:
+                if m["repo"] not in have:
+                    have.add(m["repo"])
+                    out.append({**m, "on": p["info"]["name"], "on_id": p["id"]})
+        return out
+
+    def _ask_models(self, peer: dict):
+        try:
+            self.theirs[peer["id"]] = (time.time(), self.ask(peer, "models", 10)["models"])
+        except Exception:
+            pass  # an older Pier, or not there right now
+
+    def load(self, repo: str, spread: bool = False):
+        """Serve this model the best way these Macs can. `spread`: across Macs even if one would do."""
+        def find():
+            return next((m for m in self.models() if m["repo"] == repo), None)
+        found = find()
+        if not found:                        # it may be on a paired Mac that hasn't told us yet
+            for p in self.partners():
+                self._ask_models(p)
+            found = find()
+        if not found:
+            raise LookupError(f"{repo} isn't downloaded")
+        self.asked = found.get("on_id")
+        if where := self.asked:              # the Mac that has it takes over from here
+            peer = next(p for p in self.partners() if p["id"] == where)
+            self.cluster.stop()
+            self.runtime.unload()
+            self.ask(peer, "serve", repo=repo, spread=spread)
+        elif found["qwen4"]:
+            self._free_memory()
+            self.cluster.start_qwen4(repo, found["qwen4"], self.partners(), spread)
+        elif spread or found["fit"] == "too_big" and found["splittable"] and self.partners():
+            self._free_memory()
+            self.cluster.start(repo, self.partners())
+        elif found["fit"] == "too_big":
+            raise ValueError("Too big for this Mac's memory")
+        else:
+            self.cluster.stop()
+            self.runtime.load(repo)
+
+    def _free_memory(self):
+        self.runtime.unload()
+        for _ in range(50):
+            if self.runtime.repo is None:
+                return
+            time.sleep(0.1)
+
+    def stop(self):
+        """Stop what this Mac serves or helps with, or what a paired Mac serves when this one is idle."""
+        who, self.asked = self.serving_elsewhere(), None
+        try:
+            if who:
+                self.ask(who, "stop", 20)    # it tells its helpers, this Mac too if it is one
+        finally:
+            self.cluster.stop()
+            self.runtime.unload()
+
+    def serving_elsewhere(self) -> dict | None:
+        """The paired Mac whose model this one offers too: the one it helps, or, when this Mac has
+        nothing loaded itself, any that is serving (or has failed to, when this Mac asked it)."""
+        if self.cluster.role == "member":
+            return next((p for p in self.partners() if p["id"] == self.cluster.coordinator), None)
+        if self.cluster.role or self.runtime.state != "idle":
+            return None
+        return next((p for p in self.partners() if p["link"] != "same" and p["info"].get("role") != "member"
+                     and (p["info"].get("model") and p["info"].get("model_state") in ("ready", "loading")
+                          or p["id"] == self.asked and p["info"].get("model_state") == "error")), None)
 
     # ---- the encrypted link: who may connect, and what they may ask for
     def _link_key(self, identity: str) -> bytes | None:
@@ -49,6 +140,13 @@ class Node:
         elif op == "leave":
             if self.cluster.coordinator == who:
                 self.cluster.stop(notify=False)
+        elif op == "models":
+            return {"models": [{k: v for k, v in m.items() if k != "path"} for m in models.list_local()]}
+        elif op == "serve":
+            self.load(msg["repo"], bool(msg.get("spread")))
+        elif op == "stop":
+            self.cluster.stop()
+            self.runtime.unload()
         elif op != "ping":
             raise RuntimeError(f"Unknown request {op}")
         return None
@@ -66,9 +164,11 @@ class Node:
             "free_budget_bytes": hardware.free_budget_bytes(),
             "model": cl["repo"] if cl else rt.repo if rt.state == "ready" else None,
             "model_state": cl["state"] if cl else rt.state,
+            "error": cl["error"] if cl else rt.error,
             "role": cl["role"] if cl else None,
             "layers": cl["layers"] if cl else None,
             "progress": cl["progress"] if cl else None,
+            "last_tps": self.cluster.stats["last_tps"] if cl else rt.last_tps,
         }
 
     def status(self) -> dict:
@@ -80,6 +180,11 @@ class Node:
             rt = {**rt, "state": cl["state"], "error": cl["error"], "repo": cl["repo"],
                   "loaded_at": cl["loaded_at"], "weights_bytes": 0, "last_prompt_tps": None,
                   **self.cluster.stats}
+        elsewhere = self.serving_elsewhere()
+        if elsewhere:
+            theirs = elsewhere["info"]
+            rt = {**rt, "state": theirs["model_state"], "error": theirs.get("error"),
+                  "repo": theirs["model"], "last_tps": theirs.get("last_tps")}
         peers = self.peers()
         reachable = [p for p in peers if p.get("reachable")]
         # A node on this same Mac shares its RAM, so only other machines add to the pool.
@@ -94,6 +199,7 @@ class Node:
                 "endpoint": f"http://{info['host']}:{self.port}/v1",
                 "started_at": STARTED,
                 "mode": cl["role"] if cl else "standalone",
+                "on": elsewhere["info"]["name"] if elsewhere else None,
             },
             "split": cl,
             "runtime": rt,
@@ -127,29 +233,8 @@ def _is_local_name(host: str) -> bool:
 
 
 def make_handler(node: Node):
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
-        server_version = "pierd/0.1"
-
-        def log_message(self, *a):
-            if os.environ.get("PIER_LOG"):
-                super().log_message(*a)
-
+    class Handler(ChatHandler):
         # ---- plumbing
-        def _json(self, code: int, body) -> None:
-            data = json.dumps(body).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self._cors()
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _cors(self):
-            if origin := self.headers.get("Origin"):
-                self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Vary", "Origin")
-
         def _web_blocked(self) -> bool:
             """Browsers let any website send requests to this Mac. Pages served from this Mac or
             the local network may use /v1; no page may use the control API. The Host check stops
@@ -169,13 +254,6 @@ def make_handler(node: Node):
             self.wfile.write(data)
             self.close_connection = True
             return True
-
-        def _error(self, code: int, message: str, kind: str = "invalid_request_error"):
-            self._json(code, {"error": {"message": message, "type": kind}})
-
-        def _body(self) -> dict:
-            n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
         def _local(self) -> bool:
             return self.client_address[0] in ("127.0.0.1", "::1")
@@ -202,7 +280,7 @@ def make_handler(node: Node):
                 if url.path == "/pier/status":
                     return self._json(200, node.status())
                 if url.path == "/pier/models/local":
-                    return self._json(200, models.list_local())
+                    return self._json(200, node.models())
                 if url.path == "/pier/models/search":
                     return self._json(200, models.search(q.get("q", ""), int(q.get("limit", 40))))
                 if url.path in ("/v1/models", "/models"):
@@ -210,6 +288,8 @@ def make_handler(node: Node):
                     # asking for one of those would swap the split model out.)
                     split = node.cluster.snapshot()
                     rt = split if split and split["role"] == "coordinator" else node.runtime.snapshot()
+                    if elsewhere := node.serving_elsewhere():
+                        rt = {"state": elsewhere["info"]["model_state"], "repo": elsewhere["info"]["model"], "loaded_at": 0}
                     data = [{"id": rt["repo"], "object": "model", "created": int(rt["loaded_at"] or 0),
                              "owned_by": "pier"}] if rt["state"] == "ready" else []
                     return self._json(200, {"object": "list", "data": data})
@@ -222,17 +302,16 @@ def make_handler(node: Node):
                 return
             path = urlparse(self.path).path
             try:
-                body = self._body()
+                body = self.body()
             except json.JSONDecodeError:
                 return self._error(400, "Body is not JSON")
             try:
                 if path in ("/v1/chat/completions", "/chat/completions", "/v1/completions"):
                     if node.cluster.role == "coordinator":
-                        return self._proxy(path, body)
-                    if node.cluster.role == "member":
-                        return self._error(409, "This Mac is serving part of a split model; "
-                                                "send requests to the Mac that started it", "server_error")
-                    return self._chat(body)
+                        return self._to_shard(path, body)
+                    if (peer := node.serving_elsewhere()) and not self.headers.get(PASSED_ON):
+                        return self._to_peer(peer, path, body)
+                    return self.chat(node.runtime, body)
                 if not path.startswith("/pier/"):
                     return self._error(404, f"No route {path}")
                 if path == "/pier/pair/commit":  # these two come from the Mac that wants to pair
@@ -258,25 +337,11 @@ def make_handler(node: Node):
                         node.pairing.forget(body.get("peer", ""))
                     return self._json(200, {"ok": True})
                 if path == "/pier/cluster/start":
-                    peers = [p for p in node.peers() if p.get("reachable") and p["paired"]]
-                    if body.get("peers"):
-                        peers = [p for p in peers if p["id"] in body["peers"]]
-                    node.runtime.unload()
-                    node.cluster.start(repo, peers)
-                    return self._json(200, {"ok": True})
-                if path == "/pier/cluster/stop":
-                    node.cluster.stop()
-                    return self._json(200, {"ok": True})
-                if path == "/pier/load":
-                    node.cluster.stop()
-                    local = {m["repo"]: m for m in models.list_local()}
-                    if repo not in local:
-                        return self._error(404, f"{repo} isn't downloaded")
-                    if local[repo]["fit"] == "too_big":
-                        return self._error(409, "Too big for this Mac's memory")
-                    node.runtime.load(repo)
-                elif path == "/pier/unload":
-                    node.runtime.unload()
+                    node.load(repo, spread=True)
+                elif path == "/pier/load":
+                    node.load(repo)
+                elif path in ("/pier/unload", "/pier/cluster/stop"):
+                    node.stop()
                 elif path == "/pier/models/download":
                     models.downloads.start(repo)
                 elif path == "/pier/models/cancel":
@@ -289,26 +354,46 @@ def make_handler(node: Node):
                 else:
                     return self._error(404, f"No route {path}")
                 self._json(200, {"ok": True})
+            except LookupError as e:
+                self._error(404, str(e))
+            except ValueError as e:
+                self._error(409, str(e))
             except Exception as e:
                 self._error(500, str(e), "server_error")
 
-        # ---- proxy to the rank-0 shard (mlx-lm's server)
-        def _proxy(self, path, body):
+        # ---- passing requests on
+        def _to_shard(self, path, body):
+            """To this Mac's shard process, which runs the model."""
             cluster = node.cluster
             shard = cluster.shard
             if shard is None or shard.state != "ready":
-                return self._error(503, f"The split stopped: {shard.error}" if shard and shard.state == "error"
-                                   else "The split model is still loading", "server_error")
+                return self._error(503, f"The model stopped: {shard.error}" if shard and shard.state == "error"
+                                   else "The model is still loading", "server_error")
             # A request must not be able to change what the Macs have loaded.
             body = {k: v for k, v in body.items() if k not in ("adapters", "draft_model")}
-            body["model"] = cluster.shard.repo
-            conn = http.client.HTTPConnection("127.0.0.1", node.port + SHARD_HTTP, timeout=600)
+            body["model"] = shard.repo
+            cluster.stats["active"] += 1
+            try:
+                self._pass_on(http.client.HTTPConnection("127.0.0.1", node.port + SHARD_HTTP, timeout=600),
+                              path, body, cluster.stats, lambda: shard.error or "The model stopped while answering")
+            finally:
+                cluster.stats["active"] -= 1
+
+        def _to_peer(self, peer, path, body):
+            """To the paired Mac that serves the model, as any other client on the network would."""
+            conn = http.client.HTTPConnection(peer["ip"], peer["port"], timeout=600)
+            try:
+                conn.sock = net.connect(peer["ip"], peer["port"], peer.get("iface"), 5)
+            except OSError as e:
+                return self._error(502, f"{peer['info']['name']} isn't answering: {e}", "server_error")
+            conn.sock.settimeout(600)
+            self._pass_on(conn, path, body, {}, lambda: f"Lost the connection to {peer['info']['name']}")
+
+        def _pass_on(self, conn, path, body, stats, problem):
             sent = False
-            stats = cluster.stats
-            stats["active"] += 1
             try:
                 conn.request("POST", path, body=json.dumps(body).encode(),
-                             headers={"Content-Type": "application/json"})
+                             headers={"Content-Type": "application/json", PASSED_ON: "1"})
                 resp = conn.getresponse()
                 self.send_response(resp.status)
                 for k, v in resp.getheaders():
@@ -319,92 +404,30 @@ def make_handler(node: Node):
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.close_connection = sent = True
-                tokens, first = 0, None
+                chunks, tokens, first, last = 0, None, None, None
                 while line := resp.readline():
                     self.wfile.write(line)
                     if line.startswith(b"data: {") and b'"delta"' in line:
                         self.wfile.flush()
-                        tokens += 1
-                        first = first or time.time()
-                if resp.status == 200:
+                        chunks += 1
+                        last = time.time()
+                        first = first or last
+                    if b'"completion_tokens"' in line:  # one chunk can carry several words
+                        m = re.search(rb'"completion_tokens": ?(\d+)', line)
+                        tokens = int(m[1]) if m else None
+                tokens = tokens or chunks
+                if resp.status == 200 and stats:
                     stats["served"] += 1
                     stats["tokens_out"] += tokens
-                    if tokens > 8:
-                        stats["last_tps"] = (tokens - 1) / (time.time() - first)
+                    if chunks > 4 and tokens > 8:
+                        stats["last_tps"] = (tokens - 1) / (last - first)
             except (BrokenPipeError, ConnectionResetError):
                 pass
             except (OSError, http.client.HTTPException):
                 if not sent:
-                    self._error(502, cluster.shard.error if cluster.shard and cluster.shard.error
-                                else "The split stopped while answering", "server_error")
+                    self._error(502, problem(), "server_error")
             finally:
-                stats["active"] -= 1
                 conn.close()
-
-        # ---- OpenAI chat completions
-        def _chat(self, body: dict):
-            rt = node.runtime
-            if rt.state != "ready":
-                return self._error(503, "No model is loaded", "server_error")
-            messages = body.get("messages")
-            if not isinstance(messages, list) or not messages:
-                return self._error(400, "messages is required")
-            for m in messages:  # flatten OpenAI content parts to text
-                if isinstance(m.get("content"), list):
-                    m["content"] = "".join(p.get("text", "") for p in m["content"] if isinstance(p, dict))
-            stream = rt.generate(messages, body)
-            created, model = int(time.time()), rt.repo
-
-            if not body.get("stream"):
-                text, usage, reason = "", {}, "stop"
-                for kind, val in stream:
-                    if kind == "text":
-                        text += val
-                    elif kind == "error":
-                        return self._error(500, val, "server_error")
-                    else:
-                        reason, usage = val["finish_reason"], val
-                return self._json(200, {
-                    "id": stream.id, "object": "chat.completion", "created": created, "model": model,
-                    "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                                 "finish_reason": reason}],
-                    "usage": {"prompt_tokens": usage.get("prompt_tokens", 0),
-                              "completion_tokens": usage.get("completion_tokens", 0),
-                              "total_tokens": usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0)},
-                })
-
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-cache")
-            self._cors()
-            self.send_header("Connection", "close")
-            self.end_headers()
-            self.close_connection = True
-
-            def chunk(delta, reason=None, extra=None):
-                obj = {"id": stream.id, "object": "chat.completion.chunk", "created": created, "model": model,
-                       "choices": [{"index": 0, "delta": delta, "finish_reason": reason}]}
-                if extra:
-                    obj.update(extra)
-                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode())
-                self.wfile.flush()
-
-            try:
-                chunk({"role": "assistant", "content": ""})
-                for kind, val in stream:
-                    if kind == "text":
-                        chunk({"content": val})
-                    elif kind == "error":
-                        self.wfile.write(f"data: {json.dumps({'error': {'message': val}})}\n\n".encode())
-                        break
-                    else:
-                        usage = {"prompt_tokens": val["prompt_tokens"], "completion_tokens": val["completion_tokens"],
-                                 "total_tokens": val["prompt_tokens"] + val["completion_tokens"]}
-                        chunk({}, val["finish_reason"], {"usage": usage})
-                self.wfile.write(b"data: [DONE]\n\n")
-                self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
-                stream.cancelled = True  # client went away; stop generating for it
 
     return Handler
 

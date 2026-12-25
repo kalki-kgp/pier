@@ -15,7 +15,7 @@ from pathlib import Path
 from huggingface_hub import HfApi, scan_cache_dir
 from huggingface_hub.constants import HF_HUB_CACHE
 
-from . import hardware
+from . import hardware, qwen4
 
 api = HfApi()
 
@@ -81,20 +81,33 @@ def model_type(repo: str) -> str | None:
         return None
 
 
+def runs(config: dict) -> bool:
+    """Whether mlx-lm knows this architecture; speech, image and search models it doesn't."""
+    try:
+        from importlib.util import find_spec
+        from mlx_lm.models import model_package
+        return find_spec(f"mlx_lm.models.{model_package(config)}") is not None
+    except (ImportError, KeyError, AttributeError):
+        return False
+
+
 _split_cache: dict[str, bool] = {}
 
 
 def splittable(mtype: str | None) -> bool:
-    """Whether mlx-lm can pipeline this architecture across Macs: its model module defines a
-    class built on PipelineMixin."""
+    """Whether this architecture can run across Macs: Qwen4 its own way (qwen4/), the others when
+    mlx-lm can pipeline them, which shows in a class built on PipelineMixin."""
     if not mtype:
         return False
+    if qwen4.is_qwen4({"model_type": mtype}):
+        return True
     if mtype not in _split_cache:
         try:
             import importlib
-            from mlx_lm.models.pipeline import PipelineMixin
+            from mlx_lm.layers.distributed import PipelineMixin
+            from mlx_lm.models import model_package
             import sys
-            mod = importlib.import_module(f"mlx_lm.models.{mtype}")
+            mod = importlib.import_module(f"mlx_lm.models.{model_package({'model_type': mtype})}.model")
             # A family can reuse another's classes (qwen3_5_moe builds on qwen3_5), so look in
             # every module along the Model class's ancestry.
             mods = {sys.modules[c.__module__] for c in getattr(mod, "Model", object).__mro__
@@ -170,12 +183,17 @@ def list_local() -> list[dict]:
             continue  # a cancelled download leaves some shards behind
         size = sum(f.size_on_disk for f in rev.files if f.file_name.endswith(".safetensors"))
         try:
-            mtype = json.loads((rev.snapshot_path / "config.json").read_text()).get("model_type")
+            config = json.loads((rev.snapshot_path / "config.json").read_text())
         except Exception:
-            mtype = None
+            continue
+        if not runs(config):
+            continue
+        # Qwen4 leaves a large table on the SSD, so it needs less memory than its files are big.
+        need = qwen4.needs(rev.snapshot_path) if qwen4.is_qwen4(config) else None
+        memory = qwen4.memory_bytes(need) if need else size
         out.append({"repo": repo.repo_id, "size_bytes": size, "disk_bytes": repo.size_on_disk,
-                    "splittable": splittable(mtype),
-                    "fit": fit(size, budget), "path": str(rev.snapshot_path)})
+                    "memory_bytes": memory, "splittable": splittable(config.get("model_type")), "qwen4": need,
+                    "fit": fit(memory, budget), "path": str(rev.snapshot_path)})
     return sorted(out, key=lambda m: m["repo"].lower())
 
 

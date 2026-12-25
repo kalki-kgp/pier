@@ -51,7 +51,14 @@ struct SplitInfo: Codable, Equatable {
     let progress: Progress?
 }
 
-struct ServerInfo: Codable, Equatable { let port: Int; let endpoint: String; let startedAt: Double; let mode: String }
+struct ServerInfo: Codable, Equatable {
+    let port: Int
+    let endpoint: String
+    let startedAt: Double
+    let mode: String
+    /// The paired Mac that runs the model this one answers for.
+    let on: String?
+}
 
 struct RuntimeInfo: Codable, Equatable {
     let state: String
@@ -124,8 +131,12 @@ struct LocalModel: Codable, Equatable, Identifiable {
     let repo: String
     let sizeBytes: Int64
     let diskBytes: Int64
+    /// Less than its size when part of the model stays on the SSD.
+    let memoryBytes: Int64
     let fit: String
     let splittable: Bool
+    /// The paired Mac it is on; nil for this one.
+    let on: String?
 }
 
 struct CatalogModel: Codable, Equatable, Identifiable {
@@ -323,12 +334,19 @@ final class Engine: ObservableObject {
     func cancelPairing() { Task { await post("/pier/pair/cancel") } }
     func unpair(_ peer: Peer) { Task { await post("/pier/pair/forget", ["peer": peer.id]) } }
 
+    /// Across Macs even when one would do; `start` splits by itself when it has to.
     func startSplit() {
         guard let repo = selectedRepo else { return }
         Task { await post("/pier/cluster/start", ["repo": repo]) }
     }
 
-    /// Whether a model of this size fits once split across every Mac that answers.
+    /// Models on this Mac, then those on each paired one, under its name.
+    var shelves: [(title: String, models: [LocalModel])] {
+        let macs = local.reduce(into: [String?]()) { if !$0.contains($1.on) { $0.append($1.on) } }
+        return macs.map { mac in (mac.map { "On \($0)" } ?? "On this Mac", local.filter { $0.on == mac }) }
+    }
+
+    /// Whether a model that needs this much memory fits once split across every Mac that answers.
     func fitsCluster(_ bytes: Int64?, splittable: Bool) -> Bool {
         guard splittable, let bytes, let status, status.hasPeers else { return false }
         return Double(bytes) * 1.15 <= Double(status.clusterBudget)
@@ -337,9 +355,7 @@ final class Engine: ObservableObject {
     func select(_ repo: String) {
         selectedRepo = repo
         // Switching while serving swaps the model in place.
-        if let rt = status?.runtime, rt.state == "ready", rt.repo != repo {
-            if status?.split?.role == "coordinator" { startSplit() } else { start() }
-        }
+        if let rt = status?.runtime, rt.state == "ready", rt.repo != repo { start() }
     }
 
     func download(_ repo: String) { Task { await post("/pier/models/download", ["repo": repo]) } }

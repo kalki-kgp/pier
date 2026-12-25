@@ -33,15 +33,21 @@ struct ModelBrowser: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Chrome.sectionSpacing) {
                     let downloading = engine.status?.downloads ?? []
-                    if !engine.local.isEmpty || !downloading.isEmpty {
-                        ChromeSection(title: "On this Mac") {
+                    if !downloading.isEmpty {
+                        ChromeSection(title: "Downloading") {
                             ChromeCard {
                                 ForEach(Array(downloading.enumerated()), id: \.element.id) { i, d in
                                     if i > 0 { ChromeRowDivider(inset: 54) }
                                     DownloadRow(download: d, engine: engine)
                                 }
-                                ForEach(Array(engine.local.enumerated()), id: \.element.id) { i, m in
-                                    if i > 0 || !downloading.isEmpty { ChromeRowDivider(inset: 54) }
+                            }
+                        }
+                    }
+                    ForEach(engine.shelves, id: \.title) { shelf in
+                        ChromeSection(title: shelf.title) {
+                            ChromeCard {
+                                ForEach(Array(shelf.models.enumerated()), id: \.element.id) { i, m in
+                                    if i > 0 { ChromeRowDivider(inset: 54) }
                                     LocalRow(model: m, engine: engine, close: { isPresented = false })
                                 }
                             }
@@ -187,7 +193,7 @@ struct LocalRow: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        let needsCluster = model.fit == "too_big" && engine.fitsCluster(model.sizeBytes, splittable: model.splittable)
+        let needsCluster = model.fit == "too_big" && engine.fitsCluster(model.memoryBytes, splittable: model.splittable)
         let (fit, tint) = needsCluster ? ("Needs the cluster", Chrome.accent) : fitText(model.fit)
         let isLoaded = engine.status?.runtime.repo == model.repo
         HStack(spacing: 12) {
@@ -213,16 +219,18 @@ struct LocalRow: View {
                                  help: needsCluster ? "Serve it split across your Macs" : "Load and serve this model",
                                  isEnabled: model.fit != "too_big" || needsCluster) {
                     engine.selectedRepo = model.repo
-                    if needsCluster { engine.startSplit() } else { engine.start() }
+                    engine.start()
                     close()
                 }
-                ChromeCircleButton(symbol: "trash", help: "Delete from this Mac") { confirmDelete = true }
-                    .popover(isPresented: $confirmDelete, arrowEdge: .bottom) {
-                        PopoverMenu {
-                            PopoverSectionHeader("Frees \(Fmt.size(model.diskBytes))")
-                            PopoverItem("Delete \(Fmt.modelName(model.repo))") { engine.delete(model.repo) }
+                if model.on == nil {
+                    ChromeCircleButton(symbol: "trash", help: "Delete from this Mac") { confirmDelete = true }
+                        .popover(isPresented: $confirmDelete, arrowEdge: .bottom) {
+                            PopoverMenu {
+                                PopoverSectionHeader("Frees \(Fmt.size(model.diskBytes))")
+                                PopoverItem("Delete \(Fmt.modelName(model.repo))") { engine.delete(model.repo) }
+                            }
                         }
-                    }
+                }
             }
         }
         .padding(.leading, 12)

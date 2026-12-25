@@ -178,9 +178,10 @@ class Stream:
         self.q: queue.Queue = queue.Queue()
         self.cancelled = False
 
-    def put(self, text: str):
+    def put(self, text: str, kind: str = "text"):
+        """kind "reasoning" is what a thinking model writes before its answer."""
         if text:
-            self.q.put(("text", text))
+            self.q.put((kind, text))
 
     def finish(self, reason: str, prompt_tokens: int, completion_tokens: int):
         self.q.put(("done", {"finish_reason": reason, "prompt_tokens": prompt_tokens,

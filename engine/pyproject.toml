@@ -2,4 +2,9 @@
 name = "pierd"
 version = "0.3.0"
 requires-python = ">=3.12,<3.14"
-dependencies = ["mlx==0.32.4", "mlx-lm==0.32.2", "huggingface_hub>=0.30"]
+dependencies = [
+    "mlx==0.33.0",
+    # Qwen4 (ml-explore/mlx-lm#2140) is in no release yet: this is that pull request, pinned.
+    "mlx-lm @ git+https://github.com/ml-explore/mlx-lm@c5e2f287bf6534c41efe5f19933f594d2f04a44d",
+    "huggingface_hub>=0.30",
+]

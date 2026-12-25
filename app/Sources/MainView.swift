@@ -99,12 +99,12 @@ struct ModelMenu: View {
         .onHover { h in withAnimation(Chrome.hover) { isHovering = h } }
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             PopoverMenu {
-                if !engine.local.isEmpty {
-                    PopoverSectionHeader("On this Mac")
-                    ForEach(engine.local) { model in
+                ForEach(engine.shelves, id: \.title) { shelf in
+                    PopoverSectionHeader(shelf.title)
+                    ForEach(shelf.models) { model in
                         LocalModelItem(model: model, isChecked: model.repo == engine.selectedRepo,
                                        needsCluster: model.fit == "too_big"
-                                           && engine.fitsCluster(model.sizeBytes, splittable: model.splittable)) {
+                                           && engine.fitsCluster(model.memoryBytes, splittable: model.splittable)) {
                             engine.select(model.repo)
                         }
                     }
@@ -190,21 +190,16 @@ struct PlayButton: View {
 
     var body: some View {
         let state = engine.status?.runtime.state ?? "idle"
-        let selected = engine.local.first { $0.repo == engine.selectedRepo }
-        if engine.status?.split?.role == "member" {
-            ChromeCircleButton(symbol: "play.fill", help: "This Mac is running part of another Mac's model") {}
-                .disabled(true).opacity(0.45)
-        } else if state == "loading" {
+        if state == "loading" {
             ProgressView().controlSize(.small)
                 .frame(width: Chrome.capsuleHeight, height: Chrome.capsuleHeight)
                 .chromeGlassCircle()
                 .help("Loading the model")
-        } else if state == "ready" {
-            ChromeCircleButton(symbol: "stop.fill", help: "Stop serving") { engine.stop() }
+        } else if state == "ready" || engine.status?.split != nil {
+            ChromeCircleButton(symbol: "stop.fill", help: engine.status?.server.on.map { "Stop the model on \($0)" } ?? "Stop serving") { engine.stop() }
         } else {
             ChromeCircleButton(symbol: "play.fill", help: engine.selectedRepo == nil ? "Get a model first" : "Load the model and serve it") {
-                // Too big for this Mac alone but fits the cluster: split it.
-                if let selected, selected.fit == "too_big" { engine.startSplit() } else { engine.start() }
+                engine.start()  // the engine decides between one Mac and several
             }
             .disabled(engine.selectedRepo == nil || !engine.connected)
             .opacity(engine.selectedRepo == nil ? 0.45 : 1)
@@ -326,28 +321,31 @@ struct Inspector: View {
     }
 
     private func statusText(_ rt: RuntimeInfo) -> String {
-        if let split = engine.status?.split, split.role == "member" {
+        let s = engine.status
+        if let split = s?.split, split.role == "member" {
             switch split.state {
-            case "ready": return "Running part of a split model"
+            case "ready": return "Running with \(s?.server.on ?? "another Mac")"
             case "error": return split.error ?? "Failed"
-            default: return split.progress.map { "Downloading \($0.text)" } ?? "Loading its share…"
+            default: return split.progress.map { "Getting its layers, \($0.text)" } ?? "Loading its layers…"
             }
         }
         switch rt.state {
-        case "ready": return "Running"
+        case "ready": return s?.server.on.map { "Running on \($0)" } ?? "Running"
         case "loading":
-            if let p = engine.status?.split?.progress { return "Downloading \(p.text)" }
-            if let p = engine.status?.partners.compactMap(\.info.progress).first { return "Other Mac downloading \(p.text)" }
-            return "Loading…"
+            if let p = s?.split?.progress { return "Downloading \(p.text)" }
+            if let mac = s?.partners.first(where: { $0.info.progress != nil })?.info, let p = mac.progress {
+                return "\(mac.name) is getting its layers, \(p.text)"
+            }
+            return s?.server.on.map { "Loading on \($0)…" } ?? "Loading…"
         case "error": return rt.error ?? "Failed"
         default: return "Stopped"
         }
     }
 
     private func modeText(_ s: Status) -> String {
-        guard let split = s.split else { return "Standalone" }
+        guard let split = s.split else { return s.server.on == nil ? "Standalone" : "On another Mac" }
         let macs = split.split.count
-        return split.role == "coordinator" ? "Split across \(macs)" : "Member · rank \(split.rank)"
+        return macs == 1 ? "Standalone" : "Split across \(macs) Macs"
     }
 
     private func curl(_ s: Status) -> String {
@@ -365,9 +363,9 @@ struct Inspector: View {
                 if let split = s.split, let layers = split.layers {
                     ChromeRowDivider()
                     InfoRow("This Mac runs", "Layers \(layers[0])–\(layers[1]) of \(split.split.reduce(0, +))")
+                    ChromeRowDivider()
+                    InfoRow("Generation", rt.lastTps.map { String(format: "%.1f tok/s", $0) } ?? "—")
                     if split.role == "coordinator" {
-                        ChromeRowDivider()
-                        InfoRow("Generation", rt.lastTps.map { String(format: "%.1f tok/s", $0) } ?? "—")
                         ChromeRowDivider()
                         InfoRow("Tokens out", Fmt.count(rt.tokensOut))
                     }
@@ -420,7 +418,7 @@ struct Inspector: View {
                 ChromeRowDivider()
                 InfoRow("Memory used", "\(Fmt.memory(c.memoryUsedBytes)) · \(Int(used * 100))%")
                 MemoryBar(fraction: used).padding(.horizontal, 12).padding(.bottom, 11)
-                if let split = s.split, split.role == "coordinator" {
+                if let split = s.split, split.split.count > 1 {
                     ChromeRowDivider()
                     InfoRow("Layers", split.split.enumerated().map { "\($0.element)" }.joined(separator: " + "))
                 }
@@ -432,7 +430,7 @@ struct Inspector: View {
     @ViewBuilder
     private func splitControl(_ s: Status) -> some View {
         let selected = engine.local.first { $0.repo == engine.selectedRepo }
-        if s.split?.role == "coordinator" {
+        if let split = s.split, split.split.count > 1 {
             ChromeTextButton(symbol: "stop.fill", title: "Stop split", help: "Stop serving across Macs") { engine.stop() }
         } else if s.split == nil, s.hasPeers, let selected {
             if selected.splittable {
