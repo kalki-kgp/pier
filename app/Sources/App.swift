@@ -14,10 +14,16 @@ struct PierApp {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var engine: Engine!
+    private var chat: Chat!
+    private var screen: Screen!
     private var window: NSWindow!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MainActor.assumeIsolated { engine = Engine() }
+        MainActor.assumeIsolated {
+            engine = Engine()
+            chat = Chat(port: engine.port)
+            screen = Screen()
+        }
         NSApp.mainMenu = Self.menu()
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
@@ -30,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.setFrameAutosaveName("PierMain")
 
-        let root = MainView(engine: engine)
+        let root = MainView(engine: engine, chat: chat, screen: screen)
             .background(WindowGlass())
             .buttonBorderShape(.capsule)
         let frame = NSRect(origin: .zero, size: window.frame.size)
@@ -52,6 +58,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         MainActor.assumeIsolated { engine.shutdown() }
     }
 
+    @objc func newChat(_ sender: Any?) {
+        MainActor.assumeIsolated {
+            chat.new()
+            screen.pane = .chat
+        }
+    }
+
     func windowDidResize(_ notification: Notification) {
         (notification.object as? NSWindow)?.invalidateShadow()
     }
@@ -66,6 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appMenu.addItem(withTitle: "Quit Pier", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
+
+        let fileItem = NSMenuItem()
+        let file = NSMenu(title: "File")
+        file.addItem(withTitle: "New Chat", action: #selector(AppDelegate.newChat(_:)), keyEquivalent: "n")
+        fileItem.submenu = file
+        main.addItem(fileItem)
 
         let editItem = NSMenuItem()
         let edit = NSMenu(title: "Edit")

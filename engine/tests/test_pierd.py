@@ -315,6 +315,37 @@ class Catalog(unittest.TestCase):
                 models.delete(bad)
         self.assertEqual(models.checked("AtomicChat/Qwen4-35B_v1.5"), "AtomicChat/Qwen4-35B_v1.5")
 
+    def test_delete_frees_shared_files(self):
+        """Two models with one big file in common, stored by the hub library's own code."""
+        from huggingface_hub import scan_cache_dir
+        from huggingface_hub.utils import _shared_blobs as store
+        hub = Path(tempfile.mkdtemp()).resolve()
+        with mock.patch.object(models, "HF_HUB_CACHE", str(hub)), \
+                mock.patch.object(models, "scan_cache_dir", lambda: scan_cache_dir(hub)):
+            for n, repo in enumerate(("x/one", "x/two")):
+                folder = models._repo_dir(repo)
+                snapshot = folder / "snapshots" / (str(n) * 40)
+                (folder / "blobs").mkdir(parents=True)
+                snapshot.mkdir(parents=True)
+                for name, sha in (("common", "a" * 64), ("own", str(n) * 64)):
+                    blob = folder / "blobs" / sha
+                    if not store.try_link_from_shared_store(blob_path=str(blob), xet_hash=sha, cache_dir=hub, expected_size=9000):
+                        blob.write_bytes(b"x" * 9000)
+                        store.publish_blob_to_shared_store(blob_path=str(blob), xet_hash=sha, cache_dir=hub, expected_size=9000)
+                    self.assertTrue(blob.is_symlink())
+                    (snapshot / f"{name}.safetensors").symlink_to(f"../../blobs/{sha}")
+
+            def kept():
+                return sorted(f.name[0] for f in (hub / "blobs").glob("*/*") if len(f.name) == 64)
+            self.assertEqual(kept(), ["0", "1", "a"])
+            models.delete("x/none")          # not there: nothing happens
+            models.delete("x/one")
+            self.assertFalse(models._repo_dir("x/one").exists())
+            self.assertEqual(kept(), ["1", "a"])
+            self.assertTrue(all(f.exists() for f in models._repo_dir("x/two").glob("snapshots/*/*")))
+            models.delete("x/two")
+            self.assertEqual(kept(), [])
+
     def test_qwen4_need_from_its_config(self):
         """The two real ones: 46.7 and 31.3 GB on disk, 30.6 and 20.7 GB measured in memory."""
         text = {"ngram_vocab_size_base": 10_000_000, "ple_embed_dim": 2048}

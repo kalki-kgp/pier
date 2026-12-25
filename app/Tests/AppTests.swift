@@ -1,0 +1,165 @@
+import Foundation
+
+@main
+struct AppTests {
+    static var failed = 0
+
+    static func check<T: Equatable>(_ got: T, _ want: T, _ what: String, line: Int = #line) {
+        if got != want {
+            failed += 1
+            print("FAIL line \(line): \(what)\n  got  \(got)\n  want \(want)")
+        }
+    }
+
+    @MainActor static func main() async throws {
+        markdown()
+        formulas()
+        try await conversation()
+        print(failed == 0 ? "All app tests passed" : "\(failed) failed")
+        exit(failed == 0 ? 0 : 1)
+    }
+
+    static func markdown() {
+        check(Markdown.blocks("# Title\n\nOne\ntwo\n\n---\n> said\n> more"),
+              [.heading(1, "Title"), .paragraph("One\ntwo"), .rule, .quote("said\nmore")], "basics")
+        check(Markdown.blocks("- a\n  - b\n1. c\n10) d\n   goes on"),
+              [.item(depth: 0, marker: "•", "a"), .item(depth: 1, marker: "•", "b"), .item(depth: 0, marker: "1.", "c"),
+               .item(depth: 0, marker: "10)", "d\ngoes on")], "lists")
+        check(Markdown.blocks("```python\nif x:\n    y = \"# not a title\"\n```\nafter"),
+              [.code("python", "if x:\n    y = \"# not a title\""), .paragraph("after")], "code")
+        check(Markdown.blocks("text\n```\nhalf writ"), [.paragraph("text"), .code("", "half writ")], "code still being written")
+        check(Markdown.blocks("| a | b |\n|---|:-:|\n| 1 | x \\| y |\nend"),
+              [.table([["a", "b"], ["1", "x | y"]]), .paragraph("end")], "table")
+        check(Markdown.blocks("**Bold** start\n#hashtag\n-5 degrees\n2024 was"),
+              [.paragraph("**Bold** start\n#hashtag\n-5 degrees\n2024 was")], "not blocks")
+        check(String(Markdown.inline("a **b** `c_d` [e](https://f.g)").characters), "a b c_d e", "inline")
+        check(String(Markdown.inline("half **written").characters), "half **written", "unfinished bold")
+        check(Markdown.blocks(""), [], "nothing")
+        for half in ["-", "##", "2.", "`", "| a | b |"] {
+            check(Markdown.blocks("text\n\n\(half)", isWriting: true), [.paragraph("text")], "\(half) held back while writing")
+        }
+        check(Markdown.blocks("| a |\n|---|\n| 1 |\n| 2", isWriting: true), [.table([["a"], ["1"], ["2"]])], "table still being written")
+        check(Markdown.blocks("It is 42", isWriting: true), [.paragraph("It is 42")], "text is shown at once")
+    }
+
+    static func formulas() {
+        func shown(_ s: String) -> String { String(Markdown.inline(s).characters) }
+        check(shown(#"so \(\frac{36}{24} = 1.5\) hours"#), "so 36/24 = 1.5 hours", "fraction")
+        check(shown(#"\[ t = \frac{d + 1}{v_2} \times 10^{-3} \]"#), "t = (d + 1)/v₂ × 10⁻³", "display")
+        check(shown(#"$x^2 \leq \sqrt{y}$"#), "x² ≤ √(y)", "dollars")
+        check(shown(#"$$v_1=\frac{d_{12}}{t_1}=0.8\times 90, x_{max} \neq y_b$$"#), "v₁ = d₁₂/t₁ = 0.8 × 90, xₘₐₓ ≠ y_b", "small letters below")
+        check(shown(#"\(x^{\frac{1}{2}} + y_{abc} = 90^\circ\)"#), "x^(1/2) + y_abc = 90°", "powers that stay big")
+        check(shown("Set `$HOME/a_b` and `$PATH_x` = \\(x^2\\)"), "Set $HOME/a_b and $PATH_x = x²", "code is left alone")
+        check(Markdown.blocks("So\n\n$$t_2=\\frac{d", isWriting: true), [.paragraph("So")], "half a formula held back")
+        check(Markdown.blocks("So \\(a\\) and \\(b", isWriting: true), [.paragraph("So \\(a\\) and")], "only the open one")
+        check(Markdown.blocks("```\necho $$\n", isWriting: true), [.code("", "echo $$\n")], "shell in code")
+        check(shown("It costs $5 and $10 = cheap"), "It costs $5 and $10 = cheap", "prices stay")
+        check(shown(#"C:\Users\me and \n"#).contains("Users"), true, "paths stay")
+        check(shown(#"\(5 \text{ km/h} \cdot 2 * 3\)"#), "5 km/h · 2 * 3", "text and stars")
+    }
+
+    /// A whole chat against a pretend engine: words, thinking, an error, a stop, and the files.
+    @MainActor static func conversation() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pier-chat-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let server = try FakeEngine()
+        let chat = Chat(port: server.port, folder: folder)
+        chat.think = true
+
+        server.reply = [#"{"choices":[{"delta":{"role":"assistant","content":""}}]}"#,
+                        #"{"choices":[{"delta":{"reasoning":"Hmm"}}]}"#, #"{"choices":[{"delta":{"content":"Hello "}}]}"#,
+                        #"{"choices":[{"delta":{"content":"there"}}]}"#,
+                        #"{"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"completion_tokens":20}}"#, "[DONE]"]
+        chat.draft = "  Hi\nyou "
+        chat.send(thinks: true)
+        check(chat.answering, true, "answering at once")
+        await settled(chat)
+        let answer = chat.current.messages.last!
+        check([answer.text, answer.thinking, answer.note ?? "-"], ["Hello there", "Hmm", "-"], "answer")
+        check(answer.speed != nil && answer.thoughtFor != nil, true, "speed and thinking time")
+        check(server.asked.contains(#""enable_thinking":true"#) && server.asked.contains(#""content":"Hi\nyou""#), true, "what was asked")
+        check(chat.current.title, "Hi", "title")
+
+        server.reply = [#"{"choices":[{"delta":{"content":"Once"}}]}"#, #"{"error":{"message":"It ran out of memory"}}"#]
+        chat.draft = "More"
+        chat.send(thinks: false)
+        await settled(chat)
+        check([chat.current.messages.last!.text, chat.current.messages.last!.note ?? "-"], ["Once", "It ran out of memory"], "error")
+        check(server.asked.contains("enable_thinking"), false, "no switch for a model without one")
+        check(server.asked.contains("Hello there") && !server.asked.contains("Hmm"), true, "history without the thinking")
+
+        server.reply = [#"{"choices":[{"delta":{"content":"cut"}}]}"#]
+        chat.retry(thinks: false)
+        await settled(chat)
+        check([chat.current.messages.count, chat.current.messages.last!.text.count], [4, 3], "retry replaces the answer")
+        check(chat.current.messages.last!.note, "The connection to the model was lost", "ended without saying so")
+
+        server.reply = [#"{"choices":[{"delta":{"content":"long"}}]}"#]
+        server.hangs = true
+        chat.draft = "Go on"
+        chat.send(thinks: false)
+        try await Task.sleep(for: .seconds(0.4))
+        chat.stop()
+        check([chat.answering ? "answering" : "stopped", chat.current.messages.last!.role.rawValue], ["stopped", "user"], "stopped before a word was shown")
+        server.hangs = false
+
+        let first = chat.current
+        chat.new()
+        check(chat.current.messages.isEmpty, true, "new chat")
+        let again = Chat(port: server.port, folder: folder)
+        check(again.saved.map(\.id), [first.id], "saved")
+        check(again.saved.first?.messages.map(\.text), first.messages.map(\.text), "saved in full")
+        again.delete(again.saved[0])
+        check(Chat(port: server.port, folder: folder).saved.count, 0, "deleted")
+
+        let nobody = Chat(port: 1, folder: folder)
+        nobody.draft = "Hi"
+        nobody.send(thinks: false)
+        await settled(nobody)
+        check(nobody.current.messages.last!.note, "Pier's engine isn't running", "no engine")
+    }
+
+    @MainActor static func settled(_ chat: Chat) async {
+        for _ in 0..<500 where chat.answering { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+}
+
+/// Answers every request with `reply`, as pierd streams it.
+final class FakeEngine: @unchecked Sendable {
+    let port: Int
+    var reply: [String] = [], asked = "", hangs = false
+    private let listener: Int32
+
+    init() throws {
+        let s = socket(AF_INET, SOCK_STREAM, 0)
+        listener = s
+        var at = sockaddr_in()
+        at.sin_family = sa_family_t(AF_INET)
+        at.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &at) { p in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = bind(s, $0, size); _ = getsockname(s, $0, &size) }
+        }
+        listen(s, 8)
+        port = Int(UInt16(bigEndian: at.sin_port))
+        Thread.detachNewThread { [self] in while true { answer(accept(listener, nil, nil)) } }
+    }
+
+    private func answer(_ c: Int32) {
+        var got = Data(), buffer = [UInt8](repeating: 0, count: 65536)
+        while true {  // headers and the whole body
+            let n = read(c, &buffer, buffer.count)
+            if n <= 0 { break }
+            got.append(contentsOf: buffer[0..<n])
+            let s = String(decoding: got, as: UTF8.self)
+            guard let head = s.range(of: "\r\n\r\n"), let m = s.firstMatch(of: /(?i)content-length: (\d+)/) else { continue }
+            if s[head.upperBound...].utf8.count >= Int(m.1)! { break }
+        }
+        asked = String(decoding: got, as: UTF8.self)
+        func send(_ s: String) { _ = s.withCString { write(c, $0, strlen($0)) } }
+        send("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+        for r in reply { send("data: \(r)\n\n"); usleep(20000) }
+        if hangs { usleep(1_500_000) }
+        close(c)
+    }
+}

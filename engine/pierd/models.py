@@ -27,6 +27,7 @@ _DTYPE_BYTES = {"F64": 8, "I64": 8, "U64": 8, "F32": 4, "I32": 4, "U32": 4, "BF1
 # What a model needs from its repo, and what its drafter does.
 WANTED = ["*.json", "*.safetensors", "*.py", "*.model", "*.tiktoken", "*.txt", "*.jinja"]
 DRAFTER_WANTED = ["*.safetensors", "*.json"]
+CHATS = (None, "text-generation", "image-text-to-text", "any-to-any")  # and not embeddings, rerankers, speech
 LIBRARIES = (None, "mlx", "mlx-lm", "mlx-vlm", "transformers")  # others have a file format of their own
 
 _search_cache: dict[str, tuple[float, list]] = {}
@@ -163,7 +164,7 @@ def place(memory: int | None, can_split: bool, macs: list[dict]) -> dict:
 
 def _find(query: str, limit: int) -> list:
     """Models on the Hub tagged MLX, most downloaded first, with the one whose full name was typed on top."""
-    more = ["safetensors", "config", "downloads", "likes", "library_name", "gated"]
+    more = ["safetensors", "config", "downloads", "likes", "library_name", "pipeline_tag", "gated"]
     query = re.sub(r"^(https?://)?(www\.)?huggingface\.co/", "", query.strip()).strip("/")
     query = "/".join(query.split("/")[:2])   # a page inside the model's, like /tree/main
     found = list(api.list_models(filter="mlx", search=query or None, sort="downloads", limit=limit, expand=more))
@@ -181,14 +182,15 @@ def search(query: str, macs: list[dict], limit: int = 60) -> list[dict]:
     if hit and time.time() - hit[0] < 300:
         rows = hit[1]
     else:
-        found = [m for m in _find(query, limit) if m.library_name in LIBRARIES]
+        found = [m for m in _find(query, limit) if m.library_name in LIBRARIES and m.pipeline_tag in CHATS
+                 and not re.search("embed|rerank", m.id, re.I)]  # some are tagged as if they could chat
         _fill_config(found)
         rows = []
         for m in found:
             config = m.config or {}
             archs = config.get("architectures") or []
             if archs and not any(a.endswith(("ForCausalLM", "ForConditionalGeneration")) for a in archs):
-                continue                     # embedding / reranker heads can't chat
+                continue
             if not config.get("model_type") or not runs(config):
                 continue
             size = _weights_bytes(m.safetensors, config)
@@ -247,10 +249,12 @@ def list_local() -> list[dict]:
             continue
         # Qwen4 leaves a large table on the SSD, so it needs less memory than its files are big.
         need = qwen4.needs(rev.snapshot_path) if qwen4.is_qwen4(config) else None
+        helper = qwen4.drafter(config)
         memory = qwen4.memory_bytes(need) if need else size
         out.append({"repo": repo.repo_id, "size_bytes": size, "disk_bytes": repo.size_on_disk,
                     "memory_bytes": memory, "splittable": splittable(config.get("model_type")), "qwen4": need,
-                    "fit": fit(memory, budget), "path": str(rev.snapshot_path), "thinks": thinks(rev.snapshot_path)})
+                    "fit": fit(memory, budget), "path": str(rev.snapshot_path), "thinks": thinks(rev.snapshot_path),
+                    "drafter": helper and helper[0]})
     return sorted(out, key=lambda m: m["repo"].lower())
 
 
@@ -266,9 +270,28 @@ def _complete(snapshot: Path, names: set[str]) -> bool:
 
 
 def delete(repo: str) -> None:
-    for d in (_repo_dir(checked(repo)), qwen4.kept_at(repo)):
-        if d.exists():
-            shutil.rmtree(d)
+    found = {m["repo"]: m["drafter"] for m in list_local()}
+    _remove(checked(repo))
+    helper = found.pop(repo, None)
+    if helper and helper not in found.values() and not downloads.active:
+        # it came with the model, and no other one here needs it
+        _remove(helper)
+    if qwen4.kept_at(repo).exists():
+        shutil.rmtree(qwen4.kept_at(repo))
+
+
+def _remove(repo: str) -> None:
+    """The hub library keeps big files in one place for all models, with links in each model's
+    folder. Its own delete knows which of them nobody else needs."""
+    folder = _repo_dir(repo)
+    if not folder.exists():
+        return
+    cache = scan_cache_dir()
+    for r in cache.repos:
+        if r.repo_type == "model" and r.repo_id == repo:
+            cache.delete_revisions(*(v.commit_hash for v in r.revisions)).execute()
+    if folder.exists():                      # parts of an unfinished download
+        shutil.rmtree(folder)
 
 
 class Downloads:
@@ -279,7 +302,10 @@ class Downloads:
     def start(self, repo: str) -> None:
         checked(repo)
         with self.lock:
-            if repo in self.active and self.active[repo]["state"] != "failed":
+            state = self.active.get(repo, {}).get("state")
+            if state == "cancelled":         # its files are being removed
+                raise ValueError("Still cancelling. Try again in a moment")
+            if state and state != "failed":
                 return
             self.active[repo] = {"repo": repo, "total": _size_cache.get(repo), "done": 0,
                                  "state": "starting", "error": None, "seconds_left": None, "proc": None}
@@ -295,7 +321,8 @@ class Downloads:
 
     def snapshot(self) -> list[dict]:
         with self.lock:
-            return [{k: v for k, v in j.items() if k != "proc"} for j in self.active.values()]
+            return [{k: v for k, v in j.items() if k != "proc"} for j in self.active.values()
+                    if j["state"] != "cancelled"]
 
     def _run(self, repo: str) -> None:
         job = self.active[repo]
@@ -307,8 +334,16 @@ class Downloads:
                                for s in api.model_info(name, revision=revision, files_metadata=True).siblings
                                if any(fnmatch.fnmatch(s.rfilename, w) for w in wanted))
 
+            folders = [_repo_dir(name) / "blobs" for name, _, _ in parts]
+            new = [name for (name, _, _), d in zip(parts, folders) if _dir_bytes(d) < 50e6]  # nothing but small files
+            for d in folders:                # the hub library never goes on with a half-written file
+                for f in d.glob("*.incomplete"):
+                    if time.time() - f.stat().st_mtime > 600:
+                        f.unlink(missing_ok=True)
+            others = {f for d in folders for f in d.glob("*.incomplete")}
+
             def done():
-                return min(job["total"], sum(_dir_bytes(_repo_dir(name) / "blobs") for name, _, _ in parts))
+                return min(job["total"], sum(_dir_bytes(d) for d in folders))
             job["done"], free = done(), hardware.disk_free_bytes()
             if (left := job["total"] - job["done"]) > free - 2 * 1024**3:
                 raise RuntimeError(f"Not enough space: it needs {left / 1e9:.1f} GB more and {free / 1e9:.1f} GB is free")
@@ -331,18 +366,25 @@ class Downloads:
             while proc.poll() is None:
                 time.sleep(0.5)
                 job["done"] = done()
-                seen = [*seen[-59:], (time.time(), job["done"])]
+                seen = [*seen[-119:], (time.time(), job["done"])]  # it reaches the disk in lumps
                 rate = (seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])
-                job["seconds_left"] = int((job["total"] - job["done"]) / rate) if rate > 0 and len(seen) > 10 else None
+                job["seconds_left"] = int((job["total"] - job["done"]) / rate) if rate > 0 and len(seen) > 20 else None
             if job["state"] == "cancelled":
+                for name in new:             # nobody would find these parts again
+                    _remove(name)
+                for d in folders:
+                    for f in set(d.glob("*.incomplete")) - others:
+                        f.unlink(missing_ok=True)
                 return
             if proc.returncode != 0:
                 raise RuntimeError(_plain("".join(said), proc.returncode))
             job["done"], job["state"] = job["total"], "done"
         except Exception as e:
-            job["state"], job["error"] = "failed", _plain(f"{type(e).__name__}: {e}")
+            if job["state"] != "cancelled":
+                job["state"], job["error"] = "failed", _plain(f"{type(e).__name__}: {e}")
         finally:
-            time.sleep(1.5)  # let the UI see the final state before the row turns local
+            if job["state"] != "cancelled":
+                time.sleep(1.5)              # let the UI see the final state before the row turns local
             with self.lock:
                 if self.active.get(repo) is job and job["state"] != "failed":
                     del self.active[repo]
@@ -360,7 +402,7 @@ def _plain(problem: str, code: int | None = None) -> str:
     if "RepositoryNotFound" in problem or "EntryNotFound" in problem:
         return "Hugging Face doesn't have this model any more"
     if any(x in problem for x in ("ConnectError", "ConnectTimeout", "ReadTimeout", "ConnectionError", "RemoteProtocolError", "NameResolution")):
-        return "Lost the connection to Hugging Face. Download it again to carry on where it stopped"
+        return "Lost the connection to Hugging Face. Download it again, it keeps the files it has"
     if "No space left" in problem:
         return "This Mac's disk is full"
     last = (problem.strip().splitlines() or [f"exit {code}"])[-1]
@@ -385,5 +427,5 @@ downloads = Downloads()
 def dismiss_failed(repo: str) -> None:
     with downloads.lock:
         job = downloads.active.get(repo)
-        if job and job["state"] in ("failed", "cancelled"):
+        if job and job["state"] == "failed":
             del downloads.active[repo]

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Search mlx-community, download, load, delete.
+/// Search Hugging Face, download to any paired Mac, load, delete.
 struct ModelBrowser: View {
     @ObservedObject var engine: Engine
-    @Binding var isPresented: Bool
+    let screen: Screen
 
     @State private var query = ""
     @State private var results: [CatalogModel] = []
@@ -17,7 +17,7 @@ struct ModelBrowser: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Chrome.secondaryText)
-                    TextField("Search mlx-community", text: $query)
+                    TextField("Search Hugging Face, or paste a model's link", text: $query)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
                         .onSubmit { runSearch(immediately: true) }
@@ -26,7 +26,7 @@ struct ModelBrowser: View {
                 .padding(.horizontal, 14)
                 .frame(height: Chrome.capsuleHeight)
                 .chromeGlassCapsule()
-                ChromeCircleButton(symbol: "xmark", help: "Back to the cluster") { isPresented = false }
+                ChromeCircleButton(symbol: "xmark", help: "Back to the cluster") { screen.pane = .cluster }
             }
             .frame(maxWidth: 720)
 
@@ -43,31 +43,12 @@ struct ModelBrowser: View {
                             }
                         }
                     }
-                    ForEach(engine.shelves, id: \.title) { shelf in
-                        ChromeSection(title: shelf.title) {
-                            ChromeCard {
-                                ForEach(Array(shelf.models.enumerated()), id: \.element.id) { i, m in
-                                    if i > 0 { ChromeRowDivider(inset: 54) }
-                                    LocalRow(model: m, engine: engine, close: { isPresented = false })
-                                }
-                            }
-                        }
-                    }
-                    ChromeSection(title: query.isEmpty ? "Popular" : "Results") {
-                        ChromeCard {
-                            if let searchError {
-                                ChromeRow(title: "Couldn't reach Hugging Face", detail: searchError) { EmptyView() }
-                            } else if results.isEmpty && !searching {
-                                ChromeRow(title: "Nothing matches “\(query)”") { EmptyView() }
-                            }
-                            let localRepos = Set(engine.local.map(\.repo))
-                            let active = Set((engine.status?.downloads ?? []).map(\.repo))
-                            let rows = results.filter { !localRepos.contains($0.repo) && !active.contains($0.repo) }
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { i, m in
-                                if i > 0 { ChromeRowDivider(inset: 54) }
-                                CatalogRow(model: m, engine: engine)
-                            }
-                        }
+                    if query.isEmpty {
+                        mine
+                        catalog
+                    } else {  // what was asked for goes on top
+                        catalog
+                        mine
                     }
                 }
                 .frame(maxWidth: 720)
@@ -80,6 +61,46 @@ struct ModelBrowser: View {
         .padding(.top, 4)
         .onAppear { runSearch(immediately: true) }
         .onChange(of: query) { runSearch(immediately: false) }
+    }
+
+    private var shelves: [(title: String, models: [LocalModel])] {
+        let words = query.lowercased().replacing(/^(https?:\/\/)?(www\.)?huggingface\.co\//, with: "").split(separator: " ")
+        return engine.shelves
+            .map { ($0.title, $0.models.filter { m in words.allSatisfy { m.repo.lowercased().contains($0) } }) }
+            .filter { !$0.1.isEmpty }
+    }
+
+    private var mine: some View {
+        ForEach(shelves, id: \.title) { shelf in
+            ChromeSection(title: shelf.title) {
+                ChromeCard {
+                    ForEach(Array(shelf.models.enumerated()), id: \.element.id) { i, m in
+                        if i > 0 { ChromeRowDivider(inset: 54) }
+                        LocalRow(model: m, engine: engine, close: { screen.pane = .cluster })
+                    }
+                }
+            }
+        }
+    }
+
+    private var catalog: some View {
+        ChromeSection(title: query.isEmpty ? "Popular" : "Results") {
+            ChromeCard {
+                if let searchError {
+                    ChromeRow(title: "Couldn't reach Hugging Face", detail: searchError) { EmptyView() }
+                } else if results.isEmpty && !searching {
+                    ChromeRow(title: "Nothing matches “\(query)”") { EmptyView() }
+                }
+                let localRepos = Set(engine.local.map(\.repo))
+                let active = Set((engine.status?.downloads ?? []).map(\.repo))
+                let rows = results.filter { !localRepos.contains($0.repo) && !active.contains($0.repo) }
+                if rows.isEmpty, !results.isEmpty { ChromeRow(title: "You have everything that matches") { EmptyView() } }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, m in
+                    if i > 0 { ChromeRowDivider(inset: 54) }
+                    CatalogRow(model: m, engine: engine)
+                }
+            }
+        }
     }
 
     private func runSearch(immediately: Bool) {
@@ -113,13 +134,14 @@ struct CatalogRow: View {
     @ObservedObject var engine: Engine
 
     var body: some View {
-        let needsCluster = model.fit == "too_big" && engine.fitsCluster(model.sizeBytes, splittable: model.splittable)
-        let (fit, tint) = needsCluster ? ("Needs the cluster", Chrome.accent) : fitText(model.fit)
+        let (fit, tint) = verdict
         HStack(spacing: 12) {
             IconTile(symbol: "cube.fill", hue: 3, size: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: Fmt.modelName(model.repo)).font(.system(size: 13)).lineLimit(1)
                 HStack(spacing: 6) {
+                    Text(verbatim: Fmt.maker(model.repo)).lineLimit(1)
+                    Text(verbatim: "·")
                     Text(verbatim: Fmt.size(model.sizeBytes))
                     Text(verbatim: "·")
                     Text(verbatim: "\(Fmt.count(model.downloads)) downloads")
@@ -133,13 +155,38 @@ struct CatalogRow: View {
             }
             Spacer(minLength: 12)
             ChromeTextButton(symbol: "arrow.down", title: "Download", help: "Download \(Fmt.modelName(model.repo))",
-                             isEnabled: model.fit != "too_big" || needsCluster) {
-                engine.download(model.repo)
+                             isEnabled: model.fit != "too_big" && !model.gated) {
+                if engine.macs.count > 1 { choosing = true } else { engine.download(model.repo) }
+            }
+            .popover(isPresented: $choosing, arrowEdge: .bottom) {
+                PopoverMenu {
+                    PopoverSectionHeader("Download to")
+                    ForEach(engine.macs.sorted { $0.id == model.best && $1.id != model.best }) { mac in
+                        let room = mac.free.map { $0 - 2 << 30 > model.sizeBytes ?? 0 } ?? true
+                        PopoverItem(mac.isThisMac ? "This Mac" : mac.name,
+                                    detail: mac.free.map { "\(Fmt.size($0)) free" }, isEnabled: room) {
+                            engine.download(model.repo, on: mac.isThisMac ? nil : mac.id)
+                        }
+                    }
+                }
             }
         }
         .padding(.leading, 12)
         .padding(.trailing, Chrome.rowControlTrailingPadding)
         .padding(.vertical, 9)
+    }
+
+    @State private var choosing = false
+
+    private var verdict: (String, Color?) {
+        if model.gated { return ("Needs a Hugging Face account", Chrome.warning) }
+        switch model.fit {
+        case "fits": return (model.on.map { "Fits \($0)" } ?? "Fits", nil)
+        case "tight": return (model.on.map { "Tight fit on \($0)" } ?? "Tight fit", Chrome.warning)
+        case "together": return ("Needs your Macs together", Chrome.accent)
+        case "too_big": return (engine.macs.count > 1 ? "Too big for your Macs" : "Too big for this Mac", Chrome.danger)
+        default: return ("", nil)
+        }
     }
 }
 
@@ -168,7 +215,7 @@ struct DownloadRow: View {
             Spacer(minLength: 12)
             ChromeTextButton(symbol: "xmark", title: download.state == "failed" ? "Dismiss" : "Cancel",
                              help: "Stop this download") {
-                engine.cancel(download.repo)
+                engine.cancel(download.repo, on: download.onId)
             }
         }
         .padding(.leading, 12)
@@ -177,11 +224,14 @@ struct DownloadRow: View {
     }
 
     private var detail: String {
+        let mac = download.on.map { "To \($0) · " } ?? ""
         switch download.state {
-        case "failed": return download.error ?? "Download failed"
-        case "starting": return "Starting…"
-        case "done": return "Done"
-        default: return "\(Fmt.size(download.done)) of \(Fmt.size(download.total)) · \(Int(download.fraction * 100))%"
+        case "failed": return mac + (download.error ?? "Download failed")
+        case "starting": return mac + "Starting…"
+        case "done": return mac + "Done"
+        default:
+            let left = download.secondsLeft.map { " · \(Fmt.wait($0)) left" } ?? ""
+            return mac + "\(Fmt.size(download.done)) of \(Fmt.size(download.total))\(left)"
         }
     }
 }
@@ -194,7 +244,7 @@ struct LocalRow: View {
 
     var body: some View {
         let needsCluster = model.fit == "too_big" && engine.fitsCluster(model.memoryBytes, splittable: model.splittable)
-        let (fit, tint) = needsCluster ? ("Needs the cluster", Chrome.accent) : fitText(model.fit)
+        let (fit, tint) = needsCluster ? ("Needs your Macs together", Chrome.accent) : fitText(model.fit)
         let isLoaded = engine.status?.runtime.repo == model.repo
         let kept = model.keptBytes ?? 0
         HStack(spacing: 12) {
@@ -227,17 +277,18 @@ struct LocalRow: View {
                     engine.start()
                     close()
                 }
-                if model.on == nil || kept > 0 {
-                    ChromeCircleButton(symbol: "trash", help: "Delete from this Mac") { confirmDelete = true }
-                        .popover(isPresented: $confirmDelete, arrowEdge: .bottom) {
-                            PopoverMenu {
-                                PopoverSectionHeader("Frees \(Fmt.size(model.on == nil ? model.diskBytes : kept))")
-                                PopoverItem(model.on == nil ? "Delete \(Fmt.modelName(model.repo))" : "Delete this Mac's part") {
-                                    engine.delete(model.repo)
-                                }
+                ChromeCircleButton(symbol: "trash", help: "Delete") { confirmDelete = true }
+                    .popover(isPresented: $confirmDelete, arrowEdge: .bottom) {
+                        PopoverMenu {
+                            PopoverSectionHeader("Delete \(Fmt.modelName(model.repo))")
+                            PopoverItem("From \(model.on ?? "this Mac")", detail: "Frees \(Fmt.size(model.diskBytes))") {
+                                engine.delete(model.repo, on: model.onId)
+                            }
+                            if kept > 0 {
+                                PopoverItem("Only this Mac's part", detail: "Frees \(Fmt.size(kept))") { engine.delete(model.repo) }
                             }
                         }
-                }
+                    }
             }
         }
         .padding(.leading, 12)

@@ -33,6 +33,16 @@ cd engine && PIER_PORT=52501 PIER_NAME="Mac mini (test)" PIER_NODE_ID=fake0000te
 
 Stop only the test node: `lsof -ti tcp:52501 -sTCP:LISTEN | xargs kill`
 
+## Models
+**Get models…** in the model menu searches every MLX model on Hugging Face that can chat; you can also paste a model's link.
+- Each result says where it would run: on this Mac, on another one, or on your Macs together. For Qwen4 that counts the memory it needs, not the size of its file.
+- With paired Macs you choose which one downloads it. The best one comes first, with its free space.
+- Cancelling or deleting frees the space, except for files another model also uses.
+- Models that ask you to accept terms on huggingface.co can't be downloaded yet, because Pier has no sign-in.
+
+## Chat
+The bubble button or ⌘N opens a chat with the running model, wherever it runs. Return sends, Shift+Return makes a new line. **Think** lets models that can do so reason first; the reasoning folds away above the answer. Chats are saved only on this Mac, in `~/Library/Application Support/Pier/chats`.
+
 ## More than one Mac
 1. Open Pier on both Macs. A cable between them is best. A plain USB-C charging cable works (macOS makes a direct network over it, about 1 ms away); Wi-Fi works too, but is much less steady.
 2. Click **Pair** on the link between the Macs and check that both show the same 6-digit code.
@@ -69,4 +79,4 @@ These take turns on every token, so splitting makes room and not speed.
 
 Running `pierd` by hand over SSH: macOS blocks background programs from the local network until they're allowed, so keep it attached to the session.
 
-Tests: `cd engine && .venv/bin/python -m unittest discover tests`
+Tests: `cd engine && .venv/bin/python -m unittest discover tests` and `app/test.sh`

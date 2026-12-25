@@ -3,20 +3,19 @@ import SwiftUI
 
 struct MainView: View {
     @ObservedObject var engine: Engine
+    @ObservedObject var chat: Chat
+    @ObservedObject var screen: Screen
     @AppStorage("showInspector") private var showInspector = true
-    @State private var showBrowser = false
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                TopBar(engine: engine, showInspector: $showInspector, showBrowser: $showBrowser)
+                TopBar(engine: engine, screen: screen, showInspector: $showInspector)
                 ZStack(alignment: .bottom) {
-                    if showBrowser {
-                        ModelBrowser(engine: engine, isPresented: $showBrowser)
-                            .transition(.softAppear)
-                    } else {
-                        TopologyCanvas(engine: engine)
-                            .transition(.opacity)
+                    switch screen.pane {
+                    case .models: ModelBrowser(engine: engine, screen: screen).transition(.softAppear)
+                    case .chat: ChatView(engine: engine, chat: chat, screen: screen).transition(.softAppear)
+                    case .cluster: TopologyCanvas(engine: engine).transition(.opacity)
                     }
                     if let pairing = engine.status?.pairing {
                         PairingCard(pairing: pairing, confirm: engine.confirmPairing, cancel: engine.cancelPairing)
@@ -29,7 +28,7 @@ struct MainView: View {
                             .transition(.softAppear)
                     }
                 }
-                .animation(Chrome.panelSlide, value: showBrowser)
+                .animation(Chrome.panelSlide, value: screen.pane)
                 .animation(Chrome.panelSlide, value: engine.problem)
                 .animation(Chrome.panelSlide, value: engine.status?.pairing)
             }
@@ -50,20 +49,24 @@ struct MainView: View {
 
 struct TopBar: View {
     @ObservedObject var engine: Engine
+    @ObservedObject var screen: Screen
     @Binding var showInspector: Bool
-    @Binding var showBrowser: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 96)  // traffic lights
             HStack(spacing: 0) {
-                ModelMenu(engine: engine, showBrowser: $showBrowser)
+                ModelMenu(engine: engine, screen: screen)
                 Rectangle().fill(Chrome.overlay(0.12)).frame(width: 1, height: 16)
                 EndpointLabel(engine: engine)
             }
             .chromeGlassCapsule()
             Spacer(minLength: 10)
             PlayButton(engine: engine)
+            ChromeCircleButton(symbol: screen.pane == .chat ? "bubble.left.fill" : "bubble.left",
+                               help: screen.pane == .chat ? "Back to the cluster" : "Chat with the model") {
+                screen.pane = screen.pane == .chat ? .cluster : .chat
+            }
             ChromeCircleButton(symbol: "sidebar.right", help: showInspector ? "Hide details" : "Show details") {
                 showInspector.toggle()
             }
@@ -75,7 +78,7 @@ struct TopBar: View {
 
 struct ModelMenu: View {
     @ObservedObject var engine: Engine
-    @Binding var showBrowser: Bool
+    let screen: Screen
     @State private var isPresented = false
     @State private var isHovering = false
 
@@ -110,7 +113,7 @@ struct ModelMenu: View {
                     }
                     Divider().padding(.vertical, 4)
                 }
-                PopoverItem("Get models…") { showBrowser = true }
+                PopoverItem("Get models…") { screen.pane = .models }
             }
         }
     }
@@ -132,7 +135,7 @@ struct LocalModelItem: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold))
                     .opacity(isChecked ? 1 : 0).frame(width: 14)
-                Text(verbatim: Fmt.modelName(model.repo)).font(.system(size: 13)).lineLimit(1)
+                Text(verbatim: Fmt.modelName(model.repo)).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 16)
                 Text(verbatim: needsCluster ? "Split · \(Fmt.size(model.sizeBytes))"
                      : model.fit == "too_big" ? "Too big" : Fmt.size(model.sizeBytes))
