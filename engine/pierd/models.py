@@ -368,6 +368,7 @@ class Downloads:
                         news, wasted = time.time(), 0
                     elif job["done"] > job["had"]:
                         wasted += 1
+                    job["had"] = job["done"] = finished
                     if job["state"] == "cancelled" or problem != OFFLINE or wasted > 10 or time.time() - news > PATIENCE:
                         raise RuntimeError(problem) from e
                     job["error"], job["seconds_left"] = WAITING, None
