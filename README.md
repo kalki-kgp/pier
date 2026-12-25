@@ -12,11 +12,11 @@ Turns a Mac into a private, OpenAI-compatible LLM server running MLX models on A
 ## Install
 Download `Pier-<version>.dmg` from [Releases](https://github.com/kalki-kgp/pier/releases) and drag Pier to Applications. It needs an Apple silicon Mac on macOS 26 and brings its own Python and MLX, so nothing else is needed.
 
-Pier isn't notarized, so clear the download flag once before the first launch:
+Pier isn't notarized, so macOS refuses the first launch. Open it once, then press **Open Anyway** in System Settings > Privacy & Security. Or clear the download flag in Terminal:
 ```sh
 xattr -dr com.apple.quarantine /Applications/Pier.app
-open /Applications/Pier.app
 ```
+**Getting started** on the right side of the window leads through the first model, the first chat and a second Mac.
 
 Pier asks GitHub once a day whether a newer version is out (the app menu has a switch for it) and shows **Update** in its window. One click downloads it, checks it and restarts. Macs that share a model need the same version.
 

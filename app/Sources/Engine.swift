@@ -180,8 +180,10 @@ final class Engine: ObservableObject {
     @Published private(set) var connected = false
     @Published var problem: String?
     @Published var selectedRepo: String? {
-        didSet { UserDefaults.standard.set(selectedRepo, forKey: "selectedRepo") }
+        didSet { if !isStandIn { UserDefaults.standard.set(selectedRepo, forKey: "selectedRepo") } }
     }
+    /// Set while another model takes the place of the chosen one, whose Mac isn't answering.
+    private var isStandIn = false
 
     let port: Int
     private var process: Process?
@@ -318,8 +320,12 @@ final class Engine: ObservableObject {
         if models != local { local = models }
         // A model on another Mac shows up some seconds after the start, once that Mac has answered.
         missing = models.contains { $0.repo == selectedRepo } ? 0 : missing + 1
-        if selectedRepo == nil || missing > 5 {
+        if let chosen = UserDefaults.standard.string(forKey: "selectedRepo"), chosen != selectedRepo, models.contains(where: { $0.repo == chosen }) {
+            selectedRepo = chosen
+        } else if selectedRepo == nil || missing > 5 {
+            isStandIn = true
             selectedRepo = status?.runtime.repo ?? models.first(where: { $0.fit != "too_big" })?.repo ?? models.first?.repo
+            isStandIn = false
         }
     }
 
@@ -356,6 +362,7 @@ final class Engine: ObservableObject {
 
     func start() {
         guard let repo = selectedRepo else { return }
+        selectedRepo = repo  // now it is the chosen one, if it was a stand-in
         Task { await post("/pier/load", ["repo": repo]) }
     }
 
@@ -372,6 +379,7 @@ final class Engine: ObservableObject {
     /// Across Macs even when one would do; `start` splits by itself when it has to.
     func startSplit() {
         guard let repo = selectedRepo else { return }
+        selectedRepo = repo
         Task { await post("/pier/cluster/start", ["repo": repo]) }
     }
 
