@@ -26,6 +26,9 @@ struct NodeInfo: Codable, Equatable {
     let layers: [Int]?
     let progress: Progress?
     let diskFreeBytes: Int64?
+    let version: String?
+    /// Macs can only run a model together when this is the same on both.
+    let linkVersion: Int?
 }
 
 /// Bytes of its share of a split model a Mac has downloaded so far.
@@ -182,6 +185,7 @@ final class Engine: ObservableObject {
 
     let port: Int
     private var process: Process?
+    private var isPaused = false
     private let session: URLSession
     private var base: URL { URL(string: "http://127.0.0.1:\(port)")! }
     private var lastDownloadCount = 0
@@ -224,6 +228,7 @@ final class Engine: ObservableObject {
         if await fetchStatus() == false { launch() }
         var tick = 0
         while true {
+            if isPaused { try? await Task.sleep(for: .seconds(1)); continue }
             let ok = await fetchStatus()
             if ok && (tick % 3 == 0 || (status?.downloads.count ?? 0) != lastDownloadCount) {
                 lastDownloadCount = status?.downloads.count ?? 0
@@ -268,6 +273,17 @@ final class Engine: ObservableObject {
     func shutdown() {
         process?.terminate()
     }
+
+    /// Ends the engine and waits until it's gone, so that nothing runs from the app being replaced.
+    func stopForUpdate() async {
+        isPaused = true
+        guard let process, process.isRunning else { return }
+        process.terminate()
+        for _ in 0..<100 where process.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    }
+
+    func resume() { isPaused = false }
 
     // MARK: Reads
 

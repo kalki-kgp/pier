@@ -177,12 +177,13 @@ def _find(query: str, limit: int) -> list:
 
 
 def search(query: str, macs: list[dict], limit: int = 60) -> list[dict]:
+    """What matches, with where it would run. No query means the popular ones that can run here."""
     key = f"{query}|{limit}"
     hit = _search_cache.get(key)
     if hit and time.time() - hit[0] < 300:
         rows = hit[1]
     else:
-        found = [m for m in _find(query, limit) if m.library_name in LIBRARIES and m.pipeline_tag in CHATS
+        found = [m for m in _find(query, limit if query.strip() else 2 * limit) if m.library_name in LIBRARIES and m.pipeline_tag in CHATS
                  and not re.search("embed|rerank", m.id, re.I)]  # some are tagged as if they could chat
         _fill_config(found)
         rows = []
@@ -200,7 +201,8 @@ def search(query: str, macs: list[dict], limit: int = 60) -> list[dict]:
                          "gated": bool(m.gated), "splittable": splittable(config["model_type"]),
                          "memory_bytes": qwen4.guess_memory(size, config) if size and qwen4.is_qwen4(config) else size})
         _search_cache[key] = (time.time(), rows)
-    return [{**r, **place(r["memory_bytes"], r["splittable"], macs)} for r in rows]
+    rows = [{**r, **place(r["memory_bytes"], r["splittable"], macs)} for r in rows]
+    return rows if query.strip() else [r for r in rows if r["fit"] in ("fits", "tight", "together") and not r["gated"]]
 
 
 _thinks: dict[str, bool] = {}
@@ -341,19 +343,14 @@ class Downloads:
                     if time.time() - f.stat().st_mtime > 600:
                         f.unlink(missing_ok=True)
             others = {f for d in folders for f in d.glob("*.incomplete")}
-
-            def done():
-                return min(job["total"], sum(_dir_bytes(d) for d in folders))
-            job["done"], free = done(), hardware.disk_free_bytes()
+            had = min(job["total"], sum(_dir_bytes(d) for d in folders))
+            job["done"], free = had, hardware.disk_free_bytes()
             if (left := job["total"] - job["done"]) > free - 2 * 1024**3:
                 raise RuntimeError(f"Not enough space: it needs {left / 1e9:.1f} GB more and {free / 1e9:.1f} GB is free")
             if job["state"] == "cancelled":
                 return
-            code = ("import json, sys; from huggingface_hub import snapshot_download\n"
-                    "for name, revision, wanted in json.loads(sys.argv[1]):\n"
-                    "    snapshot_download(name, revision=revision, allow_patterns=wanted)")
-            proc = subprocess.Popen([sys.executable, "-c", code, json.dumps(parts)],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            proc = subprocess.Popen([sys.executable, "-m", "pierd.fetch", json.dumps(parts)],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             job["proc"] = proc
             if job["state"] == "cancelled":  # just now
                 proc.kill()
@@ -361,12 +358,16 @@ class Downloads:
             job["state"] = "downloading"
             said: list[str] = []             # read all along: a full pipe would stop the download
             threading.Thread(target=lambda: said.extend(proc.stderr), daemon=True).start()
+
+            def count():
+                for line in proc.stdout:
+                    job["done"] = min(job["total"], had + int(line))
+            threading.Thread(target=count, daemon=True).start()
             subprocess.Popen(["caffeinate", "-i", "-w", str(proc.pid)])  # a big one takes longer than a Mac stays awake
             seen = [(time.time(), job["done"])]
             while proc.poll() is None:
                 time.sleep(0.5)
-                job["done"] = done()
-                seen = [*seen[-119:], (time.time(), job["done"])]  # it reaches the disk in lumps
+                seen = [*seen[-59:], (time.time(), job["done"])]
                 rate = (seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])
                 job["seconds_left"] = int((job["total"] - job["done"]) / rate) if rate > 0 and len(seen) > 20 else None
             if job["state"] == "cancelled":
@@ -410,15 +411,8 @@ def _plain(problem: str, code: int | None = None) -> str:
 
 
 def _dir_bytes(path: Path) -> int:
-    total = 0
-    if path.exists():
-        for f in path.iterdir():
-            try:
-                st = f.stat()
-                total += st.st_blocks * 512 if f.name.endswith(".incomplete") else st.st_size  # partial files can be sparse
-            except FileNotFoundError:
-                pass
-    return total
+    """The finished files in a model's folder."""
+    return sum(f.stat().st_size for f in path.glob("*") if not f.name.endswith(".incomplete") and f.exists())
 
 
 downloads = Downloads()

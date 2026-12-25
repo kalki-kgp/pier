@@ -7,6 +7,10 @@ APP="Pier.app"
 RES="$APP/Contents/Resources"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
 
+for f in ../engine/pyproject.toml ../engine/pierd/__init__.py; do
+    grep -qi "^version = \"$VERSION\"" "$f" || { echo "$f doesn't say $VERSION" >&2; exit 1; }
+done
+
 # A relocatable CPython (python-build-standalone, as uv installs it).
 uv python install 3.13 >/dev/null
 PY_HOME=$(dirname "$(dirname "$(uv python find 3.13)")")

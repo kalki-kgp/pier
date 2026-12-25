@@ -15,6 +15,7 @@ struct AppTests {
         markdown()
         formulas()
         try await conversation()
+        try await updates()
         print(failed == 0 ? "All app tests passed" : "\(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
@@ -117,6 +118,42 @@ struct AppTests {
         nobody.send(thinks: false)
         await settled(nobody)
         check(nobody.current.messages.last!.note, "Pier's engine isn't running", "no engine")
+    }
+
+    /// Reading GitHub's answer, and refusing every download that isn't the published Pier.
+    @MainActor static func updates() async throws {
+        check(["0.3.1", "0.10", "1.0", "0.3.0", "0.2.9", "0.3"].map { Updater.isNewer($0, than: "0.3.0") }, [true, true, true, false, false, false], "newer")
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("pier-updates-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        let app = dir.appendingPathComponent("dmg/Pier.app"), installed = dir.appendingPathComponent("Applications/Pier.app")
+        for d in [app.appendingPathComponent("Contents/MacOS"), installed] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
+        try fm.copyItem(atPath: "/usr/bin/true", toPath: app.appendingPathComponent("Contents/MacOS/Pier").path)
+        let plist = ["CFBundleIdentifier": "dev.kalki.pier", "CFBundleShortVersionString": "0.4.0", "CFBundleExecutable": "Pier"]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: app.appendingPathComponent("Contents/Info.plist"))
+        func sh(_ line: String) -> String {
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", line]; p.standardOutput = out; p.standardError = FileHandle.nullDevice
+            try? p.run()
+            return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        }
+        let dmg = dir.appendingPathComponent("Pier.dmg")
+        _ = sh("codesign --force --sign - '\(app.path)'; hdiutil create -quiet -srcfolder '\(dir.path)/dmg' '\(dmg.path)'")
+        let sha = String(sh("shasum -a 256 '\(dmg.path)'").prefix(64))
+
+        let answer = #"{"tag_name":"v0.4.0","html_url":"https://a.b/r","body":"New","assets":[{"name":"x.txt","browser_download_url":"https://a.b/x"},{"name":"Pier-0.4.0.dmg","browser_download_url":"\#(dmg.absoluteString)","digest":"sha256:\#(sha)"}]}"#
+        let release = Updater.release(from: Data(answer.utf8))!
+        check([release.version, release.notes, release.sha256 ?? "-"], ["0.4.0", "New", sha], "GitHub's answer")
+        check(Updater.release(from: Data(#"{"tag_name":"v1","html_url":"https://a.b","assets":[]}"#.utf8)), nil, "a release without a download")
+
+        func refused(_ version: String, _ sha: String?) -> String {
+            let r = Updater.Release(version: version, notes: "", page: release.page, dmg: dmg, sha256: sha)
+            do { return "took \(try Updater.stage(dmg, r, beside: installed).lastPathComponent)" } catch { return (error as? UpdateError)?.message ?? "\(error)" }
+        }
+        check(refused("0.4.0", String(repeating: "0", count: 64)), "The download is damaged. Try again", "wrong checksum")
+        check(refused("0.5.0", sha), "The download isn't the Pier it should be", "wrong version")
+        check(refused("0.4.0", sha), "took .Pier-0.4.0-update.app", "the right one")
+        check(sh("ls -A '\(installed.deletingLastPathComponent().path)'; mount | grep -c pier-update"), ".Pier-0.4.0-update.app\nPier.app\n0\n", "nothing left mounted")
     }
 
     @MainActor static func settled(_ chat: Chat) async {

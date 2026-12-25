@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import hardware, net, qwen4
+from . import LINK_VERSION, hardware, net, qwen4
 from .link import Tunnel
 
 # Ports on 127.0.0.1, counted from pierd's own (52500): the rank-0 server and each rank's ring end.
@@ -177,6 +177,9 @@ class Cluster:
 
     def _enlist(self, repo: str, peers: list[dict], split: list[int], kind: str):
         """Starts this Mac's part as rank 0 and asks each peer to start its own."""
+        for p in peers:
+            if p["info"].get("link_version") != LINK_VERSION:
+                raise RuntimeError(f"{p['info']['name']} has another version of Pier. Update Pier on both Macs, then play it again")
         session, key = secrets.token_hex(8), secrets.token_bytes(32)
         ring = [self.node_id] + [p["id"] for p in peers]
         with self.lock:

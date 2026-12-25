@@ -5,12 +5,13 @@ struct MainView: View {
     @ObservedObject var engine: Engine
     @ObservedObject var chat: Chat
     @ObservedObject var screen: Screen
+    let updater: Updater
     @AppStorage("showInspector") private var showInspector = true
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                TopBar(engine: engine, screen: screen, showInspector: $showInspector)
+                TopBar(engine: engine, screen: screen, updater: updater, showInspector: $showInspector)
                 ZStack(alignment: .bottom) {
                     switch screen.pane {
                     case .models: ModelBrowser(engine: engine, screen: screen).transition(.softAppear)
@@ -33,7 +34,7 @@ struct MainView: View {
                 .animation(Chrome.panelSlide, value: engine.status?.pairing)
             }
             if showInspector {
-                Inspector(engine: engine)
+                Inspector(engine: engine, chat: chat, screen: screen)
                     .frame(width: 300)
                     .background(Chrome.overlay(0.035))
                     .overlay(alignment: .leading) { Rectangle().fill(Chrome.overlay(0.08)).frame(width: 1) }
@@ -50,6 +51,7 @@ struct MainView: View {
 struct TopBar: View {
     @ObservedObject var engine: Engine
     @ObservedObject var screen: Screen
+    let updater: Updater
     @Binding var showInspector: Bool
 
     var body: some View {
@@ -62,6 +64,7 @@ struct TopBar: View {
             }
             .chromeGlassCapsule()
             Spacer(minLength: 10)
+            UpdateButton(updater: updater, engine: engine)
             PlayButton(engine: engine)
             ChromeCircleButton(symbol: screen.pane == .chat ? "bubble.left.fill" : "bubble.left",
                                help: screen.pane == .chat ? "Back to the cluster" : "Chat with the model") {
@@ -267,10 +270,13 @@ enum Clipboard {
 
 struct Inspector: View {
     @ObservedObject var engine: Engine
+    let chat: Chat
+    let screen: Screen
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Chrome.sectionSpacing) {
+                Guide(engine: engine, chat: chat, screen: screen)
                 if let s = engine.status {
                     server(s)
                     model(s)

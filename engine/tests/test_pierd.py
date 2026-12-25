@@ -6,6 +6,7 @@ import socket
 import ssl
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -345,6 +346,28 @@ class Catalog(unittest.TestCase):
             self.assertTrue(all(f.exists() for f in models._repo_dir("x/two").glob("snapshots/*/*")))
             models.delete("x/two")
             self.assertEqual(kept(), [])
+
+    def test_popular_shows_only_what_runs_here(self):
+        rows = [{"repo": n, "memory_bytes": gb * 1e9, "splittable": False, "gated": g} for n, gb, g in (("a", 5, False), ("b", 90, False), ("c", 5, True))]
+        with mock.patch.object(models, "_search_cache", {"|60": (time.time(), rows), "x|60": (time.time(), rows)}):
+            self.assertEqual([r["repo"] for r in models.search("", [self.small])], ["a"])
+            self.assertEqual([r["repo"] for r in models.search("x", [self.small])], ["a", "b", "c"])
+
+    def test_download_counts_bytes_as_they_arrive(self):
+        """Received and written bytes are two counts of the same thing, per model."""
+        from pierd import fetch
+        with mock.patch.object(fetch, "bars", []):
+            for received, written in ((90, 40), (10, 25)):
+                for n in (received, written):
+                    fetch.Bar(unit="B", total=0, name="x").update(n)
+            fetch.Bar(range(3), desc="Fetching 3 files")
+            self.assertEqual(fetch.arrived(), 90 + 25)
+
+    def test_other_version_is_refused(self):
+        from pierd.cluster import Cluster
+        c = Cluster.__new__(Cluster)
+        with self.assertRaisesRegex(RuntimeError, "Mini has another version of Pier"):
+            c._enlist("a/b", [{"id": "1", "info": {"name": "Mini", "link_version": 1}}], [1, 1], "ring")
 
     def test_qwen4_need_from_its_config(self):
         """The two real ones: 46.7 and 31.3 GB on disk, 30.6 and 20.7 GB measured in memory."""

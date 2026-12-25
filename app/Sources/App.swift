@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var engine: Engine!
     private var chat: Chat!
     private var screen: Screen!
+    private var updater: Updater!
     private var window: NSWindow!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -23,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             engine = Engine()
             chat = Chat(port: engine.port)
             screen = Screen()
+            updater = Updater()
+            updater.start()
         }
         NSApp.mainMenu = Self.menu()
 
@@ -36,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.setFrameAutosaveName("PierMain")
 
-        let root = MainView(engine: engine, chat: chat, screen: screen)
+        let root = MainView(engine: engine, chat: chat, screen: screen, updater: updater)
             .background(WindowGlass())
             .buttonBorderShape(.capsule)
         let frame = NSRect(origin: .zero, size: window.frame.size)
@@ -65,6 +68,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    @objc func checkForUpdates(_ sender: Any?) {
+        Task { @MainActor in
+            let answered = await updater.check()
+            guard updater.available == nil else { return }  // the button is in the window now
+            let alert = NSAlert()
+            alert.messageText = answered ? "You have the newest Pier" : "Couldn't reach GitHub"
+            alert.informativeText = answered ? "Version \(updater.current)" : "Check your internet connection and try again."
+            alert.runModal()
+        }
+    }
+
+    @objc func toggleDailyCheck(_ sender: NSMenuItem) {
+        MainActor.assumeIsolated { updater.checksDaily.toggle() }
+    }
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        MainActor.assumeIsolated {
+            if item.action == #selector(toggleDailyCheck(_:)) { item.state = updater.checksDaily ? .on : .off }
+            return item.action != #selector(checkForUpdates(_:)) || !updater.isBusy
+        }
+    }
+
     func windowDidResize(_ notification: Notification) {
         (notification.object as? NSWindow)?.invalidateShadow()
     }
@@ -74,6 +99,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About Pier", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Check Every Day", action: #selector(AppDelegate.toggleDailyCheck(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Pier", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Quit Pier", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

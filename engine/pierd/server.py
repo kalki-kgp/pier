@@ -10,7 +10,7 @@ import time
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import hardware, models, net, qwen4
+from . import LINK_VERSION, VERSION, hardware, models, net, qwen4
 from .chat import ChatHandler
 from .cluster import SHARD_HTTP, Cluster
 from .link import Link
@@ -200,7 +200,7 @@ class Node:
         rt = self.runtime
         cl = self.cluster.snapshot()
         return {
-            "id": self.id, "port": self.port, **hw,
+            "id": self.id, "port": self.port, "version": VERSION, "link_version": LINK_VERSION, **hw,
             "memory_used_bytes": hardware.memory_used_bytes(),
             "gpu_budget_bytes": hardware.gpu_budget_bytes(),
             "free_budget_bytes": hardware.free_budget_bytes(),

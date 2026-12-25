@@ -38,7 +38,8 @@ struct TopologyCanvas: View {
                         .position(selfCenter)
                     ForEach(Array(peers.enumerated()), id: \.element.id) { i, peer in
                         NodeCard(node: peer.info, isThisMac: false, serving: peer.info.model,
-                                 dimmed: peer.reachable == false)
+                                 dimmed: peer.reachable == false,
+                                 needsUpdate: engine.status?.node.linkVersion != peer.info.linkVersion)
                             .frame(width: cardWidth, height: cardHeight)
                             .position(peerCenters[i])
                             .transition(.softAppear)
@@ -165,6 +166,8 @@ struct NodeCard: View {
     let isThisMac: Bool
     let serving: String?
     var dimmed = false
+    /// It has a Pier that can't work together with this one.
+    var needsUpdate = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -174,8 +177,9 @@ struct NodeCard: View {
                 IconTile(symbol: symbol, hue: isThisMac ? 5 : 2, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: node.name).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
-                    Text(verbatim: isThisMac ? "This Mac" : dimmed ? "Not answering" : node.host)
-                        .font(.system(size: 11)).foregroundStyle(Chrome.secondaryText).lineLimit(1)
+                    Text(verbatim: isThisMac ? "This Mac" : dimmed ? "Not answering"
+                         : needsUpdate ? "Has a different Pier version" : node.host)
+                        .font(.system(size: 11)).foregroundStyle(needsUpdate && !dimmed ? Chrome.warning : Chrome.secondaryText).lineLimit(1)
                 }
             }
             .padding(.bottom, 12)
