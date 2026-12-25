@@ -20,7 +20,9 @@ xattr -dr com.apple.quarantine /Applications/Pier.app
 ```
 **Getting started** on the right side of the window leads through the first model, the first chat and a second Mac.
 
-Pier asks GitHub once a day whether a newer version is out (the app menu has a switch for it) and shows **Update** in its window. One click downloads it, checks it and restarts. Macs that share a model need the same version.
+Pier asks pier.paperknife.app once a day whether a newer version is out and shows **Update** in its window. One click downloads it, checks it and restarts. Macs that share a model need the same version.
+
+That daily question also counts how many Macs use Pier. It carries Pier's version, the macOS version, the chip, the day Pier was installed and the number of paired Macs. The site adds the country and keeps only totals per day: no ID, no IP address, and nothing about your models or chats. **Pier > Check Every Day** turns it off.
 
 ## Build from source
 ```sh

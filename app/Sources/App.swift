@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             chat = Chat(port: engine.port)
             screen = Screen()
             updater = Updater()
-            updater.start()
+            updater.start(macs: { [engine] in 1 + (engine?.status?.partners.count ?? 0) })
         }
         NSApp.mainMenu = Self.menu()
 
@@ -70,10 +70,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func checkForUpdates(_ sender: Any?) {
         Task { @MainActor in
-            let answered = await updater.check()
+            let answered = await updater.check(manual: true)
             guard updater.available == nil else { return }  // the button is in the window now
             let alert = NSAlert()
-            alert.messageText = answered ? "You have the newest Pier" : "Couldn't reach GitHub"
+            alert.messageText = answered ? "You have the newest Pier" : "Couldn't look for a newer Pier"
             alert.informativeText = answered ? "Version \(updater.current)" : "Check your internet connection and try again."
             alert.runModal()
         }
@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
         appMenu.addItem(withTitle: "Check Every Day", action: #selector(AppDelegate.toggleDailyCheck(_:)), keyEquivalent: "")
+            .toolTip = "Asks pier.paperknife.app, which counts how many Macs use Pier: its version, macOS, chip, the day it was installed and the number of paired Macs. No ID, no models, no chats."
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Pier", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Quit Pier", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

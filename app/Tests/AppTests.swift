@@ -146,6 +146,41 @@ struct AppTests {
         check([release.version, release.notes, release.sha256 ?? "-"], ["0.4.0", "New", sha], "GitHub's answer")
         check(Updater.release(from: Data(#"{"tag_name":"v1","html_url":"https://a.b","assets":[]}"#.utf8)), nil, "a release without a download")
 
+        // The daily question: what it says, when it counts, and that GitHub is told nothing.
+        let suite = "pier-tests-\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let site = try FakeEngine(), github = try FakeEngine()
+        site.plain = answer
+        github.plain = answer
+        let urls = [site.port, github.port].map { URL(string: "http://127.0.0.1:\($0)/latest")! }
+        try fm.createDirectory(at: installed.appendingPathComponent("Contents/Resources/python"), withIntermediateDirectories: true)
+        func updater(_ sources: [URL]) -> Updater { Updater(current: "0.3.1", sources: sources, target: installed, defaults: defaults) }
+        func said(_ e: FakeEngine) -> [String: String] {
+            let line = e.asked.split(separator: "\r\n").first.map(String.init) ?? "", path = line.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+            return Dictionary(uniqueKeysWithValues: (URLComponents(string: path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        }
+        let first = updater(urls)
+        first.start(macs: { 2 })
+        check(await first.check(), true, "the site answers")
+        check(first.available?.version, "0.4.0", "newer one found")
+        check(said(site).keys.sorted(), ["chip", "kind", "macs", "os", "since", "v"], "everything it says")
+        check([said(site)["kind"], said(site)["v"], said(site)["macs"], said(site)["since"]], ["new", "0.3.1", "2", Updater.today()], "a new install")
+        check(said(site)["chip"]?.hasPrefix("M"), true, "chip")
+        check(github.asked, "", "GitHub isn't needed")
+        check(defaults.string(forKey: "lastCheckDay"), Updater.today(), "counted today")
+        await first.check()
+        check(said(site)["kind"], "check", "not new twice")
+        defaults.removeObject(forKey: "lastCheckDay")
+        await first.check(manual: true)
+        check(said(site)["kind"], "manual", "from the menu")
+        check(defaults.string(forKey: "lastCheckDay"), nil, "the menu doesn't use up the day")
+        check(await updater([URL(string: "http://127.0.0.1:1/latest")!, urls[1]]).check(), true, "GitHub steps in")
+        check([github.asked.hasPrefix("GET /latest HTTP"), said(github).isEmpty], [true, true], "and is told nothing")
+        defaults.removeObject(forKey: "installedOn")
+        defaults.set("0 0 1 1", forKey: "NSWindow Frame PierMain")
+        updater(urls).start(macs: { 1 })
+        check(defaults.string(forKey: "installedOn"), "before-0.3.1", "an earlier Pier was here")
+
         func refused(_ version: String, _ sha: String?) -> String {
             let r = Updater.Release(version: version, notes: "", page: release.page, dmg: dmg, sha256: sha)
             do { return "took \(try Updater.stage(dmg, r, beside: installed).lastPathComponent)" } catch { return (error as? UpdateError)?.message ?? "\(error)" }
@@ -165,6 +200,8 @@ struct AppTests {
 final class FakeEngine: @unchecked Sendable {
     let port: Int
     var reply: [String] = [], asked = "", hangs = false
+    /// A whole JSON answer instead of a stream.
+    var plain: String?
     private let listener: Int32
 
     init() throws {
@@ -189,11 +226,17 @@ final class FakeEngine: @unchecked Sendable {
             if n <= 0 { break }
             got.append(contentsOf: buffer[0..<n])
             let s = String(decoding: got, as: UTF8.self)
-            guard let head = s.range(of: "\r\n\r\n"), let m = s.firstMatch(of: /(?i)content-length: (\d+)/) else { continue }
-            if s[head.upperBound...].utf8.count >= Int(m.1)! { break }
+            guard let head = s.range(of: "\r\n\r\n") else { continue }
+            let body = s.firstMatch(of: /(?i)content-length: (\d+)/).flatMap { Int($0.1) } ?? 0
+            if s[head.upperBound...].utf8.count >= body { break }
         }
         asked = String(decoding: got, as: UTF8.self)
         func send(_ s: String) { _ = s.withCString { write(c, $0, strlen($0)) } }
+        if let plain {
+            send("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(plain.utf8.count)\r\nConnection: close\r\n\r\n\(plain)")
+            close(c)
+            return
+        }
         send("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
         for r in reply { send("data: \(r)\n\n"); usleep(20000) }
         if hangs { usleep(1_500_000) }
