@@ -2,8 +2,9 @@ import AppKit
 import CryptoKit
 import SwiftUI
 
-/// Asks GitHub once a day whether a newer Pier is out, and installs it in place when the user says
-/// so. The request says nothing about this Mac or its models.
+/// Asks pier.paperknife.app once a day whether a newer Pier is out, and installs it in place when the
+/// user says so. That question is also how Pier's users are counted: it carries what `about` lists,
+/// no ID, and nothing about models or chats. GitHub answers, uncounted, when the site can't.
 @MainActor
 final class Updater: ObservableObject {
     struct Release: Codable, Equatable {
@@ -26,16 +27,20 @@ final class Updater: ObservableObject {
     let current: String
     /// Builds without their own engine are a developer's, and replacing those would lose work.
     let canInstall: Bool
-    private let latest: URL
+    /// Where to ask, best first. Only the first one is told anything.
+    private let sources: [URL]
+    /// How many paired Macs share models, this one included.
+    private var macs: () -> Int = { 1 }
     private let target: URL
     private let defaults: UserDefaults
 
     init(current: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
-         latest: URL = URL(string: ProcessInfo.processInfo.environment["PIER_LATEST"]
-                               ?? "https://api.github.com/repos/kalki-kgp/pier/releases/latest")!,
+         sources: [URL] = (ProcessInfo.processInfo.environment["PIER_LATEST"].map { [$0] }
+                           ?? ["https://pier.paperknife.app/latest.json", "https://api.github.com/repos/kalki-kgp/pier/releases/latest"])
+             .map { URL(string: $0)! },
          target: URL = Bundle.main.bundleURL, defaults: UserDefaults = .standard) {
         self.current = current
-        self.latest = latest
+        self.sources = sources
         self.target = target
         self.defaults = defaults
         canInstall = FileManager.default.fileExists(atPath: target.appendingPathComponent("Contents/Resources/python").path)
@@ -46,34 +51,68 @@ final class Updater: ObservableObject {
         }
     }
 
-    /// Looks every hour whether a day has passed: a timer for a whole day would stand still in sleep.
-    func start() {
+    /// Looks every hour whether a new day has begun: a timer for a whole day would stand still in sleep.
+    /// Called before the first window opens, whose saved place tells an earlier Pier was here.
+    func start(macs: @escaping () -> Int) {
         guard canInstall else { return }
+        self.macs = macs
+        if defaults.string(forKey: "installedOn") == nil {
+            let new = defaults.object(forKey: "NSWindow Frame PierMain") == nil
+            defaults.set(new ? Self.today() : "before-\(current)", forKey: "installedOn")
+            defaults.set(new, forKey: "isNewInstall")
+        }
         Task {
             try? await Task.sleep(for: .seconds(15))
             while true {
-                if checksDaily, Date().timeIntervalSince1970 - defaults.double(forKey: "lastUpdateCheck") > 86400 { await check() }
+                if checksDaily, defaults.string(forKey: "lastCheckDay") != Self.today() { await check() }
                 try? await Task.sleep(for: .seconds(3600))
             }
         }
     }
 
-    /// True when it got an answer.
+    /// True when it got an answer. `manual`: someone chose it in the menu.
     @discardableResult
-    func check() async -> Bool {
+    func check(manual: Bool = false) async -> Bool {
         guard !isBusy else { return false }
         phase = .checking
         defer { if phase == .checking { phase = .idle } }
-        var request = URLRequest(url: latest, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Pier", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession(configuration: .ephemeral).data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200, let release = Self.release(from: data) else { return false }
-        defaults.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
-        defaults.set(try? JSONEncoder().encode(release), forKey: "latestRelease")
-        available = Self.isNewer(release.version, than: current) ? release : nil
+        var found: Release?, reached = false
+        for (i, source) in sources.enumerated() where found == nil {
+            var request = URLRequest(url: i == 0 ? source.appending(queryItems: about(manual: manual)) : source,
+                                     cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("Pier", forHTTPHeaderField: "User-Agent")
+            guard let (data, response) = try? await URLSession(configuration: .ephemeral).data(for: request) else { continue }
+            reached = true
+            if (response as? HTTPURLResponse)?.statusCode == 200 { found = Self.release(from: data) }
+        }
+        if reached, !manual {  // counted for today, so not again
+            defaults.set(Self.today(), forKey: "lastCheckDay")
+            defaults.set(false, forKey: "isNewInstall")
+        }
+        guard let found else { return false }
+        defaults.set(try? JSONEncoder().encode(found), forKey: "latestRelease")
+        available = Self.isNewer(found.version, than: current) ? found : nil
         return true
     }
+
+    /// Everything the question says about this Mac.
+    func about(manual: Bool) -> [URLQueryItem] {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        var size = 0
+        sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0)
+        var chip = [CChar](repeating: 0, count: size + 1)
+        sysctlbyname("machdep.cpu.brand_string", &chip, &size, nil, 0)
+        return [URLQueryItem(name: "kind", value: manual ? "manual" : defaults.bool(forKey: "isNewInstall") ? "new" : "check"),
+                URLQueryItem(name: "v", value: current),
+                URLQueryItem(name: "os", value: "\(os.majorVersion).\(os.minorVersion)"),
+                URLQueryItem(name: "chip", value: String(cString: chip).replacingOccurrences(of: "Apple ", with: "")),
+                URLQueryItem(name: "since", value: defaults.string(forKey: "installedOn") ?? ""),
+                URLQueryItem(name: "macs", value: "\(macs())")]
+    }
+
+    /// The day in UTC, the same one everywhere.
+    nonisolated static func today() -> String { String(Date().ISO8601Format().prefix(10)) }
 
     /// GitHub's description of a release.
     nonisolated static func release(from data: Data) -> Release? {
